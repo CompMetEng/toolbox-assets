@@ -124,8 +124,24 @@ jobs:
             mkdir src/scip && tar -xzf src/scip.tgz -C src/scip --strip-components=1
           fi
 
+      - name: Build the Linux files in a glibc 2.28 container
+        if: ${{ startsWith(matrix.plat, 'linux') }}
+        run: |
+          # A file built on the runner (glibc 2.35) needs glibc 2.32 and the libstdc++ of GCC 11, so
+          # it does not load on RHEL 8 or Ubuntu 20.04. The container has glibc 2.28 and the C++
+          # runtime is linked statically. The MATLAB of the runner supplies headers and libraries.
+          MATLAB_ROOT=$(dirname "$(dirname "$(readlink -f "$(which matlab)")")")
+          ML_REL=$(sed -n 's:.*<release>\(.*\)</release>.*:\1:p' "$MATLAB_ROOT/VersionInfo.xml" | head -1)
+          echo "MATLAB root $MATLAB_ROOT, release $ML_REL"
+          test -n "$ML_REL"
+          docker run --rm -e WORK=/w -e MATLAB_ROOT=/matlab -e ML_REL="$ML_REL" -e WANT_GLPK -e WANT_SCIP -e SCIP_VERSION \
+            -v "$GITHUB_WORKSPACE:/w" -v "$MATLAB_ROOT:/matlab:ro" \
+            quay.io/pypa/manylinux_2_28_x86_64 bash /w/assets/scripts/build_linux_manylinux.sh
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          echo "PREBUILT_DIR=$GITHUB_WORKSPACE/out/prebuilt" >> "$GITHUB_ENV"
+
       - name: Build GLPK (static library)
-        if: ${{ env.WANT_GLPK == 'true' }}
+        if: ${{ env.WANT_GLPK == 'true' && !startsWith(matrix.plat, 'linux') }}
         run: |
           PREFIX="$GITHUB_WORKSPACE/prefix-glpk"
           cd src/glpk
@@ -149,7 +165,7 @@ jobs:
           ls -R "$PREFIX/lib" | head
 
       - name: Build SCIP with SoPlex (static libraries)
-        if: ${{ env.WANT_SCIP == 'true' }}
+        if: ${{ env.WANT_SCIP == 'true' && !startsWith(matrix.plat, 'linux') }}
         run: |
           PREFIX="$GITHUB_WORKSPACE/prefix-scip"
           # no GMP, zlib, readline, Ipopt, ZIMPL, PaPILO, threading library or Boost: the interface needs
@@ -179,10 +195,10 @@ jobs:
             disp(mex.getCompilerConfigurations('C++', 'Installed'));
             addpath(fullfile(pwd, 'assets', 'scripts'));
             if strcmp(getenv('WANT_GLPK'), 'true')
-                build_solver_mex('glpk', fullfile(pwd, 'glpkmex'), fullfile(pwd, 'prefix-glpk'), fullfile(pwd, 'out'), getenv('GLPK_VERSION'), getenv('PLAT'));
+                build_solver_mex('glpk', fullfile(pwd, 'glpkmex'), fullfile(pwd, 'prefix-glpk'), fullfile(pwd, 'out'), getenv('GLPK_VERSION'), getenv('PLAT'), getenv('PREBUILT_DIR'));
             end
             if strcmp(getenv('WANT_SCIP'), 'true')
-                build_solver_mex('scip', fullfile(pwd, 'scipif'), fullfile(pwd, 'prefix-scip'), fullfile(pwd, 'out'), getenv('SCIP_VERSION'), getenv('PLAT'));
+                build_solver_mex('scip', fullfile(pwd, 'scipif'), fullfile(pwd, 'prefix-scip'), fullfile(pwd, 'out'), getenv('SCIP_VERSION'), getenv('PLAT'), getenv('PREBUILT_DIR'));
             end
 
       - name: Checksums

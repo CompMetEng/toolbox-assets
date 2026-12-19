@@ -1,4 +1,4 @@
-function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
+function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat, prebuiltDir)
 % Compile one MATLAB solver interface against static libraries, test it and pack a ZIP.
 %
 %   build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
@@ -9,6 +9,8 @@ function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
 % outDir   output folder; the ZIP is written to <outDir>/dist
 % libVersion  upstream version of the library, used in the ZIP name
 % plat     platform label of the ZIP name, for example linux-x86_64
+% prebuiltDir  optional; folder that holds the MEX file already compiled elsewhere (the Linux
+%          container), which is then tested and packed without calling mex
 %
 % The ZIP <solver>mex-<version>-<plat>.zip holds the compiled interface in the form that the
 % MATLAB wrapper (glpk.m or scip.m) calls, the wrapper itself and the licence texts. The
@@ -59,11 +61,18 @@ switch solver
         wrapper = {fullfile(srcDir, 'Source', 'scip.m'), fullfile(srcDir, 'Source', 'scipvar.m')};
         licences = {fullfile(srcDir, 'LICENSE'), fullfile(prefix, 'share', 'LICENSE-SCIP.txt'), fullfile(prefix, 'share', 'LICENSE-SoPlex.txt')};
 end
-fprintf('mex %s\n', strjoin(args, ' '));
-mex(args{:});
 mexName = 'scip';
 if strcmp(solver, 'glpk'), mexName = 'glpkcc'; end
 mexFile = fullfile(work, [mexName '.' ext]);
+if nargin >= 7 && ~isempty(prebuiltDir)
+    prebuilt = fullfile(prebuiltDir, [mexName '.' ext]);
+    assert(isfile(prebuilt), 'no prebuilt file %s', prebuilt);
+    copyfile(prebuilt, mexFile);
+    fprintf('using the prebuilt file %s\n', prebuilt);
+else
+    fprintf('mex %s\n', strjoin(args, ' '));
+    mex(args{:});
+end
 assert(isfile(mexFile), 'the build made no %s', mexFile);
 
 % test the compiled file from a clean path, with the wrapper next to it
