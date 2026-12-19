@@ -1,0 +1,181 @@
+name: Build PolytopeSampler solver libraries
+
+# Compiles the solver of the PolytopeSampler from the sources vendored in RAVEN
+# (src/external/PolytopeSampler/resources/code/solver) into shared libraries with a C
+# interface (polytope_solver_c.h) that Python loads with ctypes, on every platform,
+# tests the libraries with tests/polytope_library/test_polytope_library.py and uploads the
+# ZIP files and a checksum table as workflow artifacts. It does not create a release and does
+# not change the manifest: the maintainer downloads the artifacts and publishes them (see README.md).
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      raven_ref:
+        description: Branch, tag or commit of CompMetEng/RAVEN that holds the solver sources and the C interface
+        required: true
+        default: feat/polytope-solver-c-api
+      version:
+        description: Content of the VERSION file and the part of the asset names after polytopesolver-
+        required: true
+        default: f85505c-py1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.plat }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-22.04 has g++ 11 and glibc 2.35, so the libraries need only a libstdc++ that
+          # every current Linux distribution has (ubuntu-latest has g++ 15)
+          - {plat: linux-x86_64,   os: ubuntu-22.04}
+          # Apple silicon
+          - {plat: macos-arm64,    os: macos-15}
+          # Intel; macos-15-intel is the Intel runner
+          - {plat: macos-x86_64,   os: macos-15-intel}
+          # windows-2022 has Visual Studio 2022
+          - {plat: windows-x86_64, os: windows-2022}
+    env:
+      BUNDLE_VERSION: ${{ inputs.version }}
+      PLAT: ${{ matrix.plat }}
+
+    steps:
+      - name: Checkout toolbox-assets
+        uses: actions/checkout@v5
+        with:
+          path: assets
+          persist-credentials: false
+
+      - name: Checkout RAVEN
+        uses: actions/checkout@v5
+        with:
+          repository: CompMetEng/RAVEN
+          ref: ${{ inputs.raven_ref }}
+          path: raven
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install numpy and scipy
+        shell: bash
+        run: python -m pip install numpy scipy
+
+      - name: Set up the Visual Studio environment
+        if: ${{ matrix.plat == 'windows-x86_64' }}
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Compiler information
+        shell: bash
+        run: |
+          echo "RAVEN commit: $(git -C raven rev-parse HEAD)"
+          python --version
+          python -c "import numpy, scipy; print('numpy', numpy.__version__, 'scipy', scipy.__version__)"
+          case "$PLAT" in
+            linux-*)   g++ --version | sed -n 1p; ldd --version | sed -n 1p ;;
+            macos-*)   clang++ --version | sed -n 1p; sysctl -n machdep.cpu.brand_string ;;
+            windows-*) cl 2>&1 | sed -n 1p ;;
+          esac
+
+      - name: Build the libraries and pack the bundles
+        shell: bash
+        run: python assets/scripts/build_polytope_library.py --raven raven --out out --version "$BUNDLE_VERSION" --openmp auto
+
+      - name: Test the libraries against the mex solver
+        shell: bash
+        run: |
+          for zip in out/dist/*.zip; do
+            case "$zip" in
+              *polytopesolver-openmp-*) kind=openmp; flag=--openmp ;;
+              *) kind=serial; flag= ;;
+            esac
+            python -m zipfile -e "$zip" "unpacked/$kind"
+            echo "::group::test_polytope_library.py ($kind)"
+            python assets/tests/polytope_library/test_polytope_library.py --lib-dir "unpacked/$kind" $flag --json "out/dist/test-$kind-$PLAT.json"
+            echo "::endgroup::"
+          done
+
+      - name: Checksums
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, glob
+          plat = os.environ['PLAT']
+          rows = []
+          for p in sorted(glob.glob('out/dist/*.zip')):
+              data = open(p, 'rb').read()
+              rows.append({'file': os.path.basename(p), 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
+          with open(f'out/dist/checksums-{plat}.json', 'w') as f:
+              json.dump(rows, f, indent=1)
+          lines = ['| file | bytes | sha256 |', '|---|---|---|'] + [f"| {r['file']} | {r['bytes']} | {r['sha256']} |" for r in rows]
+          print('\n'.join(lines))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f'### {plat}\n\n' + '\n'.join(lines) + '\n')
+          PY
+
+      - name: Upload the bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: polytopesolver-${{ matrix.plat }}
+          path: |
+            out/dist/*.zip
+            out/dist/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  collect:
+    name: Checksum table
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUNDLE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Download the bundles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: polytopesolver-*
+          path: dist
+          merge-multiple: true
+
+      - name: Make the checksum table
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, glob
+          version = os.environ['BUNDLE_VERSION']
+          rows = []
+          for p in sorted(glob.glob('dist/*.zip')):
+              data = open(p, 'rb').read()
+              rows.append((os.path.basename(p), len(data), hashlib.sha256(data).hexdigest()))
+          with open('dist/SHA256SUMS.txt', 'w') as f:
+              for name, n, sha in rows:
+                  f.write(f'{sha}  {name}\n')
+          table = ['| file | bytes | sha256 |', '|---|---|---|'] + [f'| {a} | {b} | {c} |' for a, b, c in rows]
+          print('\n'.join(table))
+          wanted = {'linux-x86_64', 'macos-arm64', 'macos-x86_64', 'windows-x86_64'}
+          have = {name[:-4].split(version + '-', 1)[1] for name, _, _ in rows if name.startswith('polytopesolver-' + version)}
+          msg = '' if have == wanted else f'\n\nMissing serial bundles: {sorted(wanted - have)}\n'
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f'### Libraries polytopesolver-{version}\n\n' + '\n'.join(table) + msg + '\n')
+          PY
+
+      - name: Upload the checksum table
+        uses: actions/upload-artifact@v7
+        with:
+          name: polytopesolver-checksums
+          path: dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
