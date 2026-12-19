@@ -88,8 +88,8 @@ jobs:
         run: |
           echo "RAVEN commit: $(git -C raven rev-parse HEAD)"
           case "$PLAT" in
-            linux-*)   g++ --version | head -1; ldd --version | head -1 ;;
-            macos-*)   clang++ --version | head -1; xcodebuild -version | head -1; sysctl -n machdep.cpu.brand_string ;;
+            linux-*)   g++ --version | sed -n 1p; ldd --version | sed -n 1p ;;
+            macos-*)   clang++ --version | sed -n 1p; xcodebuild -version | sed -n 1p; sysctl -n machdep.cpu.brand_string ;;
             windows-*) echo "MSVC and MinGW are reported by MATLAB in the next step" ;;
           esac
 
