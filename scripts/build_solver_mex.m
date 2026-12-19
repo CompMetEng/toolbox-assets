@@ -12,7 +12,8 @@ function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
 %
 % The ZIP <solver>mex-<version>-<plat>.zip holds the compiled interface in the form that the
 % MATLAB wrapper (glpk.m or scip.m) calls, the wrapper itself and the licence texts. The
-% compiled file is loaded and solves a small LP and a small MILP before it is packed.
+% compiled file is loaded and solves a small LP and a small MILP before it is packed (SCIP reports
+% exit flag 11, solved to optimality).
 
 solver = char(solver);
 assert(any(strcmp(solver, {'glpk', 'scip'})), 'unknown solver %s', solver);
@@ -107,9 +108,9 @@ switch solver
     case 'scip'
         opts = struct('display', 0);
         [x, f, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], [], opts); %#ok<ASGLU>
-        assert(flag == 1 && abs(f + 2.8) < 1e-6, 'SCIP LP gave %g, exit flag %d', f, flag);
+        assert(flag == 11 && abs(f + 2.8) < 1e-6, 'SCIP LP gave %g, exit flag %d', f, flag);
         [~, f2, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'ii', [], [], [], [], opts);
-        assert(flag == 1 && abs(f2 + 2) < 1e-6, 'SCIP MILP gave %g, exit flag %d', f2, flag);
+        assert(flag == 11 && abs(f2 + 2) < 1e-6, 'SCIP MILP gave %g, exit flag %d', f2, flag);
         fprintf('SCIP LP %.6g and MILP %.6g, from %s\n', f, f2, which('scip'));
 end
 end
