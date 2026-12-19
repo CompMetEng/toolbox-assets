@@ -41,8 +41,10 @@ switch solver
         s = fullfile(srcDir, 'Source', 'scip');
         files = {'scipmex.cpp', 'scipeventmex.cpp', 'scipnlmex.cpp'};
         files = fullfile(s, files);
-        defs = {};
-        if ispc, defs = {'-DSCIP_STATIC_LIB'}; end
+        % the interface sources stop with #error unless the compile line defines the MATLAB release and
+        % the interface version (the install script of the interface passes the same two definitions)
+        defs = {['-DML_VER=' strrep(strrep(ver('matlab').Release, '(', ''), ')', '')], '-DOPTI_VER=3.00'};
+        if ispc, defs{end + 1} = '-DSCIP_STATIC_LIB'; end
         args = [{'-largeArrayDims', ['-I' incDir], ['-I' fullfile(s, 'Include')], '-output', 'scip', '-outdir', work}, defs, files, lib];
         wrapper = {fullfile(srcDir, 'Source', 'scip.m'), fullfile(srcDir, 'Source', 'scipvar.m')};
         licences = {fullfile(srcDir, 'LICENSE'), fullfile(prefix, 'share', 'LICENSE-SCIP.txt'), fullfile(prefix, 'share', 'LICENSE-SoPlex.txt')};
@@ -88,11 +90,11 @@ c = [-1; -1]; A = [1 2; 3 1]; b = [4; 6];
 switch solver
     case 'glpk'
         param = struct('msglev', 0);
-        [~, f, status] = glpk(c, A, b, [0; 0], [], 'UU', 'CC', 1, param);
-        assert(status == 5 && abs(f + 2.8) < 1e-9, 'GLPK LP gave %g, status %d', f, status);
-        [~, f, status] = glpk(c, A, b, [0; 0], [], 'UU', 'II', 1, param);
-        assert(status == 5 && abs(f + 2) < 1e-9, 'GLPK MILP gave %g, status %d', f, status);
-        fprintf('GLPK LP %.6g and MILP %.6g, from %s\n', f, f, which('glpkcc'));
+        [~, f1, status] = glpk(c, A, b, [0; 0], [], 'UU', 'CC', 1, param);
+        assert(status == 5 && abs(f1 + 2.8) < 1e-9, 'GLPK LP gave %g, status %d', f1, status);
+        [~, f2, status] = glpk(c, A, b, [0; 0], [], 'UU', 'II', 1, param);
+        assert(status == 5 && abs(f2 + 2) < 1e-9, 'GLPK MILP gave %g, status %d', f2, status);
+        fprintf('GLPK LP %.6g and MILP %.6g, from %s\n', f1, f2, which('glpkcc'));
     case 'scip'
         opts = struct('display', 0);
         [x, f, flag] = scip([], c, A, [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], opts); %#ok<ASGLU>
