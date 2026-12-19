@@ -1,4 +1,4 @@
-function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
+function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat, prebuiltDir)
 % Compile one MATLAB solver interface against static libraries, test it and pack a ZIP.
 %
 %   build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
@@ -9,10 +9,13 @@ function build_solver_mex(solver, srcDir, prefix, outDir, libVersion, plat)
 % outDir   output folder; the ZIP is written to <outDir>/dist
 % libVersion  upstream version of the library, used in the ZIP name
 % plat     platform label of the ZIP name, for example linux-x86_64
+% prebuiltDir  optional; folder that holds the MEX file already compiled elsewhere (the Linux
+%          container), which is then tested and packed without calling mex
 %
 % The ZIP <solver>mex-<version>-<plat>.zip holds the compiled interface in the form that the
 % MATLAB wrapper (glpk.m or scip.m) calls, the wrapper itself and the licence texts. The
-% compiled file is loaded and solves a small LP and a small MILP before it is packed.
+% compiled file is loaded and solves a small LP and a small MILP before it is packed (SCIP reports
+% exit flag 11, solved to optimality).
 
 solver = char(solver);
 assert(any(strcmp(solver, {'glpk', 'scip'})), 'unknown solver %s', solver);
@@ -41,17 +44,35 @@ switch solver
         s = fullfile(srcDir, 'Source', 'scip');
         files = {'scipmex.cpp', 'scipeventmex.cpp', 'scipnlmex.cpp'};
         files = fullfile(s, files);
-        defs = {};
-        if ispc, defs = {'-DSCIP_STATIC_LIB'}; end
-        args = [{'-largeArrayDims', ['-I' incDir], ['-I' fullfile(s, 'Include')], '-output', 'scip', '-outdir', work}, defs, files, lib];
+        % the interface sources stop with #error unless the compile line defines the MATLAB release and
+        % the interface version (the install script of the interface passes the same two definitions)
+        defs = {['-DML_VER=' strrep(strrep(ver('matlab').Release, '(', ''), ')', '')], '-DOPTI_VER=3.00'};
+        if ispc, defs{end + 1} = '-DSCIP_STATIC_LIB'; end
+        % the Ctrl-C handling of the interface calls utIsInterruptPending and utSetInterruptPending,
+        % which MATLAB provides in its ut library
+        if ispc
+            utFile = fullfile(matlabroot, 'extern', 'lib', 'win64', 'microsoft', 'libut.lib');
+            assert(isfile(utFile), 'MATLAB library %s not found', utFile);
+            utLib = {utFile};
+        else
+            utLib = {['-L' fullfile(matlabroot, 'bin', computer('arch'))], '-lut'};
+        end
+        args = [{'-largeArrayDims', ['-I' incDir], ['-I' fullfile(s, 'Include')], '-output', 'scip', '-outdir', work}, defs, files, lib, utLib];
         wrapper = {fullfile(srcDir, 'Source', 'scip.m'), fullfile(srcDir, 'Source', 'scipvar.m')};
         licences = {fullfile(srcDir, 'LICENSE'), fullfile(prefix, 'share', 'LICENSE-SCIP.txt'), fullfile(prefix, 'share', 'LICENSE-SoPlex.txt')};
 end
-fprintf('mex %s\n', strjoin(args, ' '));
-mex(args{:});
 mexName = 'scip';
 if strcmp(solver, 'glpk'), mexName = 'glpkcc'; end
 mexFile = fullfile(work, [mexName '.' ext]);
+if nargin >= 7 && ~isempty(prebuiltDir)
+    prebuilt = fullfile(prebuiltDir, [mexName '.' ext]);
+    assert(isfile(prebuilt), 'no prebuilt file %s', prebuilt);
+    copyfile(prebuilt, mexFile);
+    fprintf('using the prebuilt file %s\n', prebuilt);
+else
+    fprintf('mex %s\n', strjoin(args, ' '));
+    mex(args{:});
+end
 assert(isfile(mexFile), 'the build made no %s', mexFile);
 
 % test the compiled file from a clean path, with the wrapper next to it
@@ -88,17 +109,17 @@ c = [-1; -1]; A = [1 2; 3 1]; b = [4; 6];
 switch solver
     case 'glpk'
         param = struct('msglev', 0);
-        [~, f, status] = glpk(c, A, b, [0; 0], [], 'UU', 'CC', 1, param);
-        assert(status == 5 && abs(f + 2.8) < 1e-9, 'GLPK LP gave %g, status %d', f, status);
-        [~, f, status] = glpk(c, A, b, [0; 0], [], 'UU', 'II', 1, param);
-        assert(status == 5 && abs(f + 2) < 1e-9, 'GLPK MILP gave %g, status %d', f, status);
-        fprintf('GLPK LP %.6g and MILP %.6g, from %s\n', f, f, which('glpkcc'));
+        [~, f1, status] = glpk(c, A, b, [0; 0], [], 'UU', 'CC', 1, param);
+        assert(status == 5 && abs(f1 + 2.8) < 1e-9, 'GLPK LP gave %g, status %d', f1, status);
+        [~, f2, status] = glpk(c, A, b, [0; 0], [], 'UU', 'II', 1, param);
+        assert(status == 5 && abs(f2 + 2) < 1e-9, 'GLPK MILP gave %g, status %d', f2, status);
+        fprintf('GLPK LP %.6g and MILP %.6g, from %s\n', f1, f2, which('glpkcc'));
     case 'scip'
         opts = struct('display', 0);
-        [x, f, flag] = scip([], c, A, [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], opts); %#ok<ASGLU>
-        assert(flag == 1 && abs(f + 2.8) < 1e-6, 'SCIP LP gave %g, exit flag %d', f, flag);
-        [~, f2, flag] = scip([], c, A, [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'ii', [], [], [], opts);
-        assert(flag == 1 && abs(f2 + 2) < 1e-6, 'SCIP MILP gave %g, exit flag %d', f2, flag);
+        [x, f, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], [], opts); %#ok<ASGLU>
+        assert(flag == 11 && abs(f + 2.8) < 1e-6, 'SCIP LP gave %g, exit flag %d', f, flag);
+        [~, f2, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'ii', [], [], [], [], opts);
+        assert(flag == 11 && abs(f2 + 2) < 1e-6, 'SCIP MILP gave %g, exit flag %d', f2, flag);
         fprintf('SCIP LP %.6g and MILP %.6g, from %s\n', f, f2, which('scip'));
 end
 end
