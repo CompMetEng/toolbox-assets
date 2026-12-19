@@ -106,9 +106,9 @@ switch solver
         fprintf('GLPK LP %.6g and MILP %.6g, from %s\n', f1, f2, which('glpkcc'));
     case 'scip'
         opts = struct('display', 0);
-        [x, f, flag] = scip([], c, A, [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], opts); %#ok<ASGLU>
+        [x, f, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'cc', [], [], [], [], opts); %#ok<ASGLU>
         assert(flag == 1 && abs(f + 2.8) < 1e-6, 'SCIP LP gave %g, exit flag %d', f, flag);
-        [~, f2, flag] = scip([], c, A, [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'ii', [], [], [], opts);
+        [~, f2, flag] = scip([], c, sparse(A), [-Inf; -Inf], b, [0; 0], [Inf; Inf], 'ii', [], [], [], [], opts);
         assert(flag == 1 && abs(f2 + 2) < 1e-6, 'SCIP MILP gave %g, exit flag %d', f2, flag);
         fprintf('SCIP LP %.6g and MILP %.6g, from %s\n', f, f2, which('scip'));
 end
