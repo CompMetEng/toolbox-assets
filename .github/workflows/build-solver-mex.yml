@@ -1,0 +1,205 @@
+name: Build GLPK and SCIP MEX bundles
+
+# Builds the MATLAB interfaces of GLPK (glpkmex) and SCIP (MatlabSCIPInterface) with the
+# libraries linked statically, on Linux x86_64, Windows x86_64, macOS Apple silicon and
+# macOS Intel. Every compiled file is loaded in MATLAB and solves a small LP and a small
+# MILP before it is packed. The ZIPs <solver>mex-<version>-<os>-<arch>.zip and a table of
+# SHA-256 sums are uploaded as workflow artifacts. The workflow does not create a release
+# and does not change the manifest: the maintainer downloads the artifacts and publishes them.
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      solvers:
+        description: Which interfaces to build (glpk, scip or both)
+        required: true
+        default: both
+        type: choice
+        options: [both, glpk, scip]
+      glpk_version:
+        description: GLPK release from ftp.gnu.org
+        required: true
+        default: '5.0'
+      glpk_sha256:
+        description: SHA-256 of the GLPK tarball (the default is the sum of glpk-5.0.tar.gz)
+        required: true
+        default: 4a1013eebb50f728fc601bdd833b0b2870333c3b3e5a816eeba921d95bec6f15
+      glpkmex_ref:
+        description: Commit of blegat/glpkmex
+        required: true
+        default: 137c003dd66a9bd93947e985f19fd2b8b8629ee3
+      scip_version:
+        description: SCIP Optimization Suite release from scipopt.org (it includes SoPlex)
+        required: true
+        default: 9.2.4
+      scip_sha256:
+        description: SHA-256 of the suite tarball (the default is the sum of scipoptsuite-9.2.4.tgz)
+        required: true
+        default: 4327736efa07a83eb08580d339409936dfe40864a1670dc5fc75d3e3df78d290
+      scipif_ref:
+        description: Commit of scipopt/MatlabSCIPInterface
+        required: true
+        default: b26d69f2cb4c75b6630b89d41853d48919aade08
+      matlab_release:
+        description: MATLAB release used for the build and the tests (for example R2025b or latest)
+        required: true
+        default: R2025b
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.plat }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-22.04 has g++ 11 and glibc 2.35, so the files load in every MATLAB release
+          # (ubuntu-latest has a newer libstdc++ than the one that MATLAB ships)
+          - {plat: linux-x86_64,   os: ubuntu-22.04}
+          # Apple silicon
+          - {plat: macos-arm64,    os: macos-15}
+          # Intel; macos-15-intel is the Intel runner
+          - {plat: macos-x86_64,   os: macos-15-intel}
+          # windows-latest has a Visual Studio that mex does not know; windows-2022 has Visual Studio 2022
+          - {plat: windows-x86_64, os: windows-2022}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAT: ${{ matrix.plat }}
+      GLPK_VERSION: ${{ inputs.glpk_version }}
+      SCIP_VERSION: ${{ inputs.scip_version }}
+      WANT_GLPK: ${{ inputs.solvers != 'scip' }}
+      WANT_SCIP: ${{ inputs.solvers != 'glpk' }}
+
+    steps:
+      - name: Checkout toolbox-assets
+        uses: actions/checkout@v5
+        with:
+          path: assets
+          persist-credentials: false
+
+      - name: Checkout glpkmex
+        if: ${{ env.WANT_GLPK == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          repository: blegat/glpkmex
+          ref: ${{ inputs.glpkmex_ref }}
+          path: glpkmex
+          persist-credentials: false
+
+      - name: Checkout MatlabSCIPInterface
+        if: ${{ env.WANT_SCIP == 'true' }}
+        uses: actions/checkout@v5
+        with:
+          repository: scipopt/MatlabSCIPInterface
+          ref: ${{ inputs.scipif_ref }}
+          path: scipif
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ inputs.matlab_release }}
+          cache: true
+
+      - name: Download and check the library sources
+        run: |
+          mkdir -p src
+          if [ "$WANT_GLPK" = true ]; then
+            curl -fsSL -o src/glpk.tar.gz "https://ftp.gnu.org/gnu/glpk/glpk-${GLPK_VERSION}.tar.gz"
+            echo "${{ inputs.glpk_sha256 }}  src/glpk.tar.gz" > src/glpk.sha256
+            python3 -c "import hashlib,sys; w=open('src/glpk.sha256').read().split()[0]; h=hashlib.sha256(open('src/glpk.tar.gz','rb').read()).hexdigest(); sys.exit(0 if h==w else 'GLPK tarball sha256 %s, expected %s' % (h, w))"
+            mkdir src/glpk && tar -xzf src/glpk.tar.gz -C src/glpk --strip-components=1
+          fi
+          if [ "$WANT_SCIP" = true ]; then
+            curl -fsSL -o src/scip.tgz "https://scipopt.org/download/release/scipoptsuite-${SCIP_VERSION}.tgz"
+            python3 -c "import hashlib,sys; w='${{ inputs.scip_sha256 }}'; h=hashlib.sha256(open('src/scip.tgz','rb').read()).hexdigest(); sys.exit(0 if h==w else 'SCIP tarball sha256 %s, expected %s' % (h, w))"
+            mkdir src/scip && tar -xzf src/scip.tgz -C src/scip --strip-components=1
+          fi
+
+      - name: Build GLPK (static library)
+        if: ${{ env.WANT_GLPK == 'true' }}
+        run: |
+          PREFIX="$GITHUB_WORKSPACE/prefix-glpk"
+          cd src/glpk
+          case "$PLAT" in
+            windows-*)
+              # GLPK has no CMake or MSVC-neutral build: use the vcpkg port, static library with the
+              # dynamic runtime (triplet x64-windows-static-md), the runtime that mex uses
+              "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" install glpk:x64-windows-static-md
+              mkdir -p "$PREFIX"
+              cp -r "$VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md/include" "$PREFIX/include"
+              cp -r "$VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md/lib" "$PREFIX/lib"
+              "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" list | grep -i '^glpk'
+              ;;
+            *)
+              # -fPIC because the static library goes into a shared mex file; no GMP, no zlib, no dlopen
+              ./configure --prefix="$PREFIX" --disable-shared --enable-static --with-pic --disable-dl --without-gmp --without-zlib CFLAGS="-O2 -fPIC"
+              make -j"$(getconf _NPROCESSORS_ONLN)"
+              make install
+              ;;
+          esac
+          ls -R "$PREFIX/lib" | head
+
+      - name: Build SCIP with SoPlex (static libraries)
+        if: ${{ env.WANT_SCIP == 'true' }}
+        run: |
+          PREFIX="$GITHUB_WORKSPACE/prefix-scip"
+          # no GMP, zlib, readline, Ipopt, ZIMPL, PaPILO, threading library or Boost: the interface needs
+          # SCIP with SoPlex as the LP solver, and every library that is left out is one the MATLAB user
+          # does not have to install
+          COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+                  -DSHARED=OFF -DBUILD_SHARED_LIBS=OFF -DSOPLEX=ON -DPAPILO=OFF -DZIMPL=OFF -DUG=OFF -DGCG=OFF -DBOOST=OFF
+                  -DGMP=OFF -DREADLINE=OFF -DZLIB=OFF -DIPOPT=OFF -DTPI=none -DAMPL=OFF -DSYM=none -DLAPACK=OFF
+                  -DBUILD_TESTING=OFF -DSCIP_BUILD_EXAMPLES=OFF)
+          case "$PLAT" in
+            windows-*) cmake -S src/scip -B build-scip -G "Visual Studio 17 2022" -A x64 "${COMMON[@]}" ;;
+            macos-arm64)  cmake -S src/scip -B build-scip -DCMAKE_OSX_ARCHITECTURES=arm64  -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "${COMMON[@]}" ;;
+            macos-x86_64) cmake -S src/scip -B build-scip -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 "${COMMON[@]}" ;;
+            *) cmake -S src/scip -B build-scip "${COMMON[@]}" ;;
+          esac
+          cmake --build build-scip --config Release --parallel
+          cmake --install build-scip --config Release
+          mkdir -p "$PREFIX/share"
+          cp src/scip/scip/LICENSE "$PREFIX/share/LICENSE-SCIP.txt"
+          cp src/scip/soplex/LICENSE "$PREFIX/share/LICENSE-SoPlex.txt"
+          ls -R "$PREFIX/lib" | head -30
+
+      - name: Compile, test and pack the MEX files
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            disp(mex.getCompilerConfigurations('C++', 'Installed'));
+            addpath(fullfile(pwd, 'assets', 'scripts'));
+            if strcmp(getenv('WANT_GLPK'), 'true')
+                build_solver_mex('glpk', fullfile(pwd, 'glpkmex'), fullfile(pwd, 'prefix-glpk'), fullfile(pwd, 'out'), getenv('GLPK_VERSION'), getenv('PLAT'));
+            end
+            if strcmp(getenv('WANT_SCIP'), 'true')
+                build_solver_mex('scip', fullfile(pwd, 'scipif'), fullfile(pwd, 'prefix-scip'), fullfile(pwd, 'out'), getenv('SCIP_VERSION'), getenv('PLAT'));
+            end
+
+      - name: Checksums
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, json, os
+          rows = {}
+          for z in sorted(glob.glob('out/dist/*.zip')):
+              b = open(z, 'rb').read()
+              rows[os.path.basename(z)] = {'sha256': hashlib.sha256(b).hexdigest(), 'bytes': len(b)}
+          json.dump(rows, open('out/dist/checksums-' + os.environ['PLAT'] + '.json', 'w'), indent=1)
+          print(json.dumps(rows, indent=1))
+          PY
+
+      - name: Upload the bundles
+        uses: actions/upload-artifact@v5
+        with:
+          name: solver-mex-${{ matrix.plat }}
+          path: out/dist/*
+          if-no-files-found: error

@@ -79,9 +79,23 @@ See `docs/maintenance/maintaining_binaries.md` and `maintaining_kegg_data.md` in
 raven-toolbox for the full procedure. Per-asset upstream sources and checksums are
 in [`PROVENANCE-binaries.txt`](PROVENANCE-binaries.txt).
 
+### MEX bundles for GLPK and SCIP
+
+The workflow `build-solver-mex.yml` (manual start only) compiles the MATLAB interfaces of
+GLPK ([glpkmex](https://github.com/blegat/glpkmex)) and SCIP
+([MatlabSCIPInterface](https://github.com/scipopt/MatlabSCIPInterface), with SoPlex as LP
+solver) on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The libraries
+are linked statically, so a bundle holds the MEX file, the MATLAB wrapper and the licence
+texts and needs no installed solver. Every MEX file is loaded in MATLAB and solves a small LP
+and MILP before it is packed. The ZIPs `glpkmex-<glpk version>-<os>-<arch>.zip` and
+`scipmex-<scip version>-<os>-<arch>.zip` and a SHA-256 table are uploaded as workflow
+artifacts; nothing is released. `scripts/build_solver_mex.m` does the compiling, testing and
+packing.
+
 ## Licensing
 
 This repo's own text (README, manifest) is provided as-is. **Each asset carries its
 upstream license**, included inside the ZIP / recorded in the manifest: BLAST+
-(public domain, NCBI), DIAMOND (GPL-3.0-only), HMMER (BSD-3-Clause). KEGG-derived
+(public domain, NCBI), DIAMOND (GPL-3.0-only), HMMER (BSD-3-Clause), GLPK and glpkmex
+(GPL-3.0), SCIP and SoPlex (Apache-2.0), MatlabSCIPInterface (BSD-2-Clause). KEGG-derived
 data is redistributed under permission from KEGG and is subject to KEGG's terms.
