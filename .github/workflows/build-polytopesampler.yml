@@ -1,0 +1,238 @@
+name: Build PolytopeSampler solver bundles
+
+# Compiles the mex solver of the PolytopeSampler from the sources vendored in RAVEN
+# (src/external/PolytopeSampler/resources/code/solver) on every platform that RAVEN
+# supports, tests the compiled files with the RAVEN test suites tSampling and
+# tPolytopeSampler, and uploads the bundle ZIPs and a checksum table as workflow
+# artifacts. It does not create a release and does not change the manifest: the
+# maintainer downloads the artifacts and publishes them (see README.md).
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      raven_ref:
+        description: Branch, tag or commit of CompMetEng/RAVEN that holds the solver sources
+        required: true
+        default: feat/crhmc-polytope
+      version:
+        description: Content of the VERSION file and the part of the asset names after polytopesampler- (must equal what downloadPolytopeSolver expects)
+        required: true
+        default: f85505c-2
+      matlab_release:
+        description: MATLAB release used for the build and the tests (for example R2025b or latest)
+        required: true
+        default: R2025b
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.plat }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-22.04 has g++ 11 and glibc 2.35: the same compiler generation as the
+          # bundles polytopesampler-f85505c-1, and libstdc++ symbols that every MATLAB
+          # release can load (a newer g++ gives files that need a newer libstdc++ than
+          # the one MATLAB ships; ubuntu-latest has g++ 15).
+          - {plat: linux-x86_64,   os: ubuntu-22.04}
+          # Apple silicon
+          - {plat: macos-arm64,    os: macos-15}
+          # Intel; macos-13 no longer exists, macos-15-intel is the Intel runner
+          - {plat: macos-x86_64,   os: macos-15-intel}
+          # windows-latest has Visual Studio 2026, which mex does not know; windows-2022 has Visual Studio 2022
+          - {plat: windows-x86_64, os: windows-2022}
+    env:
+      RAVEN_REF: ${{ inputs.raven_ref }}
+      BUNDLE_VERSION: ${{ inputs.version }}
+      PLAT: ${{ matrix.plat }}
+
+    steps:
+      - name: Checkout toolbox-assets
+        uses: actions/checkout@v5
+        with:
+          path: assets
+          persist-credentials: false
+
+      - name: Checkout RAVEN
+        uses: actions/checkout@v5
+        with:
+          repository: CompMetEng/RAVEN
+          ref: ${{ inputs.raven_ref }}
+          path: raven
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ inputs.matlab_release }}
+          # the build needs base MATLAB only; the tests of the sampler with several workers use Parallel Computing Toolbox
+          products: Parallel_Computing_Toolbox
+          cache: true
+
+      - name: Compiler information
+        shell: bash
+        run: |
+          echo "RAVEN commit: $(git -C raven rev-parse HEAD)"
+          case "$PLAT" in
+            linux-*)   g++ --version | head -1; ldd --version | head -1 ;;
+            macos-*)   clang++ --version | head -1; xcodebuild -version | head -1; sysctl -n machdep.cpu.brand_string ;;
+            windows-*) echo "MSVC and MinGW are reported by MATLAB in the next step" ;;
+          esac
+
+      - name: Build the solver and pack the bundles
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            disp(mex.getCompilerConfigurations('C++', 'Installed'));
+            addpath(fullfile(pwd, 'assets', 'scripts'));
+            build_polytopesampler(fullfile(pwd, 'raven'), fullfile(pwd, 'out'), getenv('BUNDLE_VERSION'), 'auto');
+
+      - name: Let the RAVEN checkout know the Intel macOS bundle
+        if: ${{ matrix.plat == 'macos-x86_64' }}
+        shell: bash
+        run: |
+          # downloadPolytopeSolver of RAVEN has no platform for Intel macOS yet (it returns an empty
+          # platform for maci64); this changes the runner's copy of the checkout, nothing is committed
+          python - <<'PY'
+          import re, sys
+          p = 'raven/src/installation/downloadPolytopeSolver.m'
+          s = open(p).read()
+          if 'macos-x86_64' in s:
+              print('RAVEN already knows macos-x86_64')
+              sys.exit(0)
+          new, n = re.subn(r"(case 'maci64'\s*\n\s*)plat = '';(\s*\n\s*)description = [^\n]*", r"\1plat = 'macos-x86_64';\2description = arch;", s)
+          if n != 1:
+              sys.exit('the maci64 case of downloadPolytopeSolver was not found; the tests cannot use the Intel bundle')
+          open(p, 'w').write(new)
+          print('patched', p)
+          PY
+
+      - name: Test the RAVEN sampler against the new bundles
+        uses: matlab-actions/run-command@v3
+        env:
+          RAVEN_POLYTOPE_SOLVER_DIR: ${{ runner.temp }}/solver
+        with:
+          command: |
+            % the bundles are unpacked into <dir>/serial and <dir>/openmp, the layout that
+            % RAVEN_POLYTOPE_SOLVER_DIR accepts, so that the tests use the files of the ZIPs
+            solverDir = getenv('RAVEN_POLYTOPE_SOLVER_DIR');
+            zips = dir(fullfile(pwd, 'out', 'dist', '*.zip'));
+            assert(~isempty(zips), 'the build made no ZIP');
+            for k = 1:numel(zips)
+                if startsWith(zips(k).name, 'polytopesampler-openmp-'), kind = 'openmp'; else, kind = 'serial'; end
+                unzip(fullfile(zips(k).folder, zips(k).name), fullfile(solverDir, kind));
+            end
+            % only tests/function_tests goes on the path (never genpath of tests)
+            addpath(genpath(fullfile(pwd, 'raven', 'src')));
+            addpath(fullfile(pwd, 'raven', 'tests', 'function_tests'));
+            [binDir, reason] = downloadPolytopeSolver('serial');
+            assert(startsWith(binDir, solverDir), 'RAVEN does not use the new serial bundle: %s', reason);
+            fprintf('serial bundle: %s\n', binDir);
+            fprintf('openmp bundle: %s\n', downloadPolytopeSolver('openmp', true));
+            fprintf('MATLAB %s, %s\n', version, computer('arch'));
+            r = [runtests('tSampling'), runtests('tPolytopeSampler')];
+            fprintf('TOTAL passed %d failed %d incomplete %d\n', sum([r.Passed]), sum([r.Failed]), sum([r.Incomplete]));
+            disp(table(r(~[r.Passed])));
+            if any([r.Failed])
+                error('%d test(s) failed on %s', sum([r.Failed]), computer('arch'));
+            end
+
+      - name: Checksums
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, glob
+          plat = os.environ['PLAT']
+          rows = []
+          for p in sorted(glob.glob('out/dist/*.zip')):
+              data = open(p, 'rb').read()
+              rows.append({'file': os.path.basename(p), 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
+          with open(f'out/dist/checksums-{plat}.json', 'w') as f:
+              json.dump(rows, f, indent=1)
+          lines = ['| file | bytes | sha256 |', '|---|---|---|'] + [f"| {r['file']} | {r['bytes']} | {r['sha256']} |" for r in rows]
+          print('\n'.join(lines))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f'### {plat}\n\n' + '\n'.join(lines) + '\n')
+          PY
+
+      - name: Upload the bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: polytopesampler-${{ matrix.plat }}
+          path: |
+            out/dist/*.zip
+            out/dist/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  collect:
+    name: Checksum table and manifest entries
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUNDLE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Download the bundles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: polytopesampler-*
+          path: dist
+          merge-multiple: true
+
+      - name: Make the checksum table and the manifest entries
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, glob
+          version = os.environ['BUNDLE_VERSION']
+          tag = 'polytopesampler-' + version
+          base = f'https://github.com/CompMetEng/toolbox-assets/releases/download/{tag}/'
+          entries = {'polytopesampler': {'version': version, 'platforms': {}},
+                     'polytopesampler-openmp': {'version': version, 'platforms': {}}}
+          rows = []
+          for p in sorted(glob.glob('dist/*.zip')):
+              name = os.path.basename(p)
+              data = open(p, 'rb').read()
+              sha, n = hashlib.sha256(data).hexdigest(), len(data)
+              rows.append((name, n, sha))
+              key = 'polytopesampler-openmp' if name.startswith('polytopesampler-openmp-') else 'polytopesampler'
+              plat = name[:-4].split(version + '-', 1)[1]
+              entries[key]['platforms'][plat] = {'url': base + name, 'sha256': sha, 'bytes': n}
+          with open('dist/SHA256SUMS.txt', 'w') as f:
+              for name, n, sha in rows:
+                  f.write(f'{sha}  {name}\n')
+          # platforms only: the description, license and provides fields of the manifest entries stay as they are
+          with open('dist/manifest-platforms.json', 'w') as f:
+              json.dump(entries, f, indent=2)
+          table = ['| file | bytes | sha256 |', '|---|---|---|'] + [f'| {a} | {b} | {c} |' for a, b, c in rows]
+          print('\n'.join(table))
+          wanted = {'linux-x86_64', 'macos-arm64', 'macos-x86_64', 'windows-x86_64'}
+          have = set(entries['polytopesampler']['platforms'])
+          msg = '' if have == wanted else f'\n\nMissing serial bundles: {sorted(wanted - have)}\n'
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f'### Bundles {tag}\n\n' + '\n'.join(table) + msg + '\n')
+          PY
+
+      - name: Upload the checksum table
+        uses: actions/upload-artifact@v7
+        with:
+          name: polytopesampler-checksums
+          path: |
+            dist/SHA256SUMS.txt
+            dist/manifest-platforms.json
+          if-no-files-found: error
+          retention-days: 30
