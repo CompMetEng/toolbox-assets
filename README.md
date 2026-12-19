@@ -92,6 +92,21 @@ and MILP before it is packed. The ZIPs `glpkmex-<glpk version>-<os>-<arch>.zip` 
 artifacts; nothing is released. `scripts/build_solver_mex.m` does the compiling, testing and
 packing.
 
+### MEX bundle for HiGHS
+
+The workflow `build-highs-mex.yml` (manual start only) compiles the MATLAB interface of HiGHS
+([HiGHSMEX](https://github.com/savyasachi/HiGHSMEX), MIT licence, not part of the HiGHS
+distribution) on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. HiGHS is
+built from the release tarball without HiPO, BLAS and zlib and linked statically, so a bundle
+needs no installed solver. The Linux file is built in the same glibc 2.28 container as the GLPK
+and SCIP files. Every MEX file is loaded in MATLAB and solves a small LP and MILP before it is
+packed. The ZIP `highsmex-<highs version>-<os>-<arch>.zip` holds `highsmex.<mexext>`,
+`callhighs.m` (the only supported entry point), `highsoptset.m`, `verHiGHSMEX.m` and the licence
+texts; the interface for the irreducible infeasible subsystem (`callhighs_iis`) is not included.
+The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are uploaded as
+workflow artifacts; nothing is released. `scripts/build_highs_mex.m` does the compiling,
+testing and packing.
+
 ## Building the PolytopeSampler bundles (maintainers)
 
 The workflow [`build-polytopesampler.yml`](.github/workflows/build-polytopesampler.yml)

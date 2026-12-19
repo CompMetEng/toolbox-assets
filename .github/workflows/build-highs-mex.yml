@@ -1,0 +1,140 @@
+name: Build HiGHS MEX bundles
+
+# Builds the MATLAB interface of HiGHS (HiGHSMEX) with the library linked statically, on Linux
+# x86_64, Windows x86_64, macOS Apple silicon and macOS Intel. Every compiled file is loaded in
+# MATLAB and solves a small LP and a small MILP before it is packed. The ZIPs
+# highsmex-<version>-<os>-<arch>.zip and a table of SHA-256 sums are uploaded as workflow
+# artifacts. The workflow does not create a release and does not change the manifest: the
+# maintainer downloads the artifacts and publishes them.
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      highs_version:
+        description: HiGHS release from github.com/ERGO-Code/HiGHS
+        required: true
+        default: 1.15.1
+      highs_sha256:
+        description: SHA-256 of the release tarball (the default is the sum of the v1.15.1 tarball)
+        required: true
+        default: a840d269dff2fafb371dd247df13ad5e026d7ce3b35ad3dc1eedd59bf0c2fb16
+      highsmex_ref:
+        description: Commit of savyasachi/HiGHSMEX
+        required: true
+        default: 5a9a000cd4beaea2ad515acb07be24f50734d724
+      matlab_release:
+        description: MATLAB release used for the build and the tests (for example R2025b or latest)
+        required: true
+        default: R2025b
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.plat }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {plat: linux-x86_64,   os: ubuntu-22.04}
+          - {plat: macos-arm64,    os: macos-15}
+          - {plat: macos-x86_64,   os: macos-15-intel}
+          # windows-latest has a Visual Studio that mex does not know; windows-2022 has Visual Studio 2022
+          - {plat: windows-x86_64, os: windows-2022}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAT: ${{ matrix.plat }}
+      HIGHS_VERSION: ${{ inputs.highs_version }}
+
+    steps:
+      - name: Checkout toolbox-assets
+        uses: actions/checkout@v5
+        with:
+          path: assets
+          persist-credentials: false
+
+      - name: Checkout HiGHSMEX
+        uses: actions/checkout@v5
+        with:
+          repository: savyasachi/HiGHSMEX
+          ref: ${{ inputs.highsmex_ref }}
+          path: hmex
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ inputs.matlab_release }}
+          cache: true
+
+      - name: Download and check the HiGHS sources
+        run: |
+          mkdir -p src
+          curl -fsSL -o src/highs.tar.gz "https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v${HIGHS_VERSION}.tar.gz"
+          python3 -c "import hashlib,sys; w='${{ inputs.highs_sha256 }}'; h=hashlib.sha256(open('src/highs.tar.gz','rb').read()).hexdigest(); sys.exit(0 if h==w else 'HiGHS tarball sha256 %s, expected %s' % (h, w))"
+          mkdir src/highs && tar -xzf src/highs.tar.gz -C src/highs --strip-components=1
+
+      - name: Build the Linux file in a glibc 2.28 container
+        if: ${{ startsWith(matrix.plat, 'linux') }}
+        run: |
+          # A file built on the runner (glibc 2.35) needs a newer glibc and libstdc++ than RHEL 8 or
+          # Ubuntu 20.04 have. The container has glibc 2.28 and the C++ runtime is linked statically.
+          # The MATLAB of the runner supplies headers and libraries.
+          MATLAB_ROOT=$(dirname "$(dirname "$(readlink -f "$(which matlab)")")")
+          echo "MATLAB root $MATLAB_ROOT"
+          docker run --rm -e WORK=/w -e MATLAB_ROOT=/matlab \
+            -v "$GITHUB_WORKSPACE:/w" -v "$MATLAB_ROOT:/matlab:ro" \
+            quay.io/pypa/manylinux_2_28_x86_64 bash /w/assets/scripts/build_highs_manylinux.sh
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          echo "PREBUILT_DIR=$GITHUB_WORKSPACE/out/prebuilt" >> "$GITHUB_ENV"
+
+      - name: Build HiGHS (static library)
+        if: ${{ !startsWith(matrix.plat, 'linux') }}
+        run: |
+          PREFIX="$GITHUB_WORKSPACE/prefix-highs"
+          COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_SHARED_LIBS=OFF -DZLIB=OFF
+                  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF)
+          case "$PLAT" in
+            windows-*) cmake -S src/highs -B build-highs -G "Visual Studio 17 2022" -A x64 "${COMMON[@]}" ;;
+            macos-arm64)  cmake -S src/highs -B build-highs -DCMAKE_OSX_ARCHITECTURES=arm64  -DCMAKE_OSX_DEPLOYMENT_TARGET=13.4 "${COMMON[@]}" ;;
+            macos-x86_64) cmake -S src/highs -B build-highs -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.4 "${COMMON[@]}" ;;
+          esac
+          cmake --build build-highs --config Release --parallel
+          cmake --install build-highs --config Release
+          ls -R "$PREFIX/lib" | head -20
+
+      - name: Compile, test and pack the MEX file
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            disp(mex.getCompilerConfigurations('C++', 'Installed'));
+            addpath(fullfile(pwd, 'assets', 'scripts'));
+            build_highs_mex(fullfile(pwd, 'hmex'), fullfile(pwd, 'src', 'highs'), fullfile(pwd, 'prefix-highs'), fullfile(pwd, 'out'), getenv('HIGHS_VERSION'), getenv('PLAT'), getenv('PREBUILT_DIR'));
+
+      - name: Checksums
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, json, os
+          rows = {}
+          for z in sorted(glob.glob('out/dist/*.zip')):
+              b = open(z, 'rb').read()
+              rows[os.path.basename(z)] = {'sha256': hashlib.sha256(b).hexdigest(), 'bytes': len(b)}
+          json.dump(rows, open('out/dist/checksums-' + os.environ['PLAT'] + '.json', 'w'), indent=1)
+          print(json.dumps(rows, indent=1))
+          PY
+
+      - name: Upload the bundle
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: highs-mex-${{ matrix.plat }}
+          path: out/dist/*
+          if-no-files-found: warn
