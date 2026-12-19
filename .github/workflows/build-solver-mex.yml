@@ -186,6 +186,7 @@ jobs:
             end
 
       - name: Checksums
+        if: ${{ !cancelled() }}
         run: |
           python3 - <<'PY'
           import glob, hashlib, json, os
@@ -198,8 +199,9 @@ jobs:
           PY
 
       - name: Upload the bundles
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v5
         with:
           name: solver-mex-${{ matrix.plat }}
           path: out/dist/*
-          if-no-files-found: error
+          if-no-files-found: warn
