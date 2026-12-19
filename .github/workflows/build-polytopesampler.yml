@@ -78,7 +78,9 @@ jobs:
         with:
           release: ${{ inputs.matlab_release }}
           # the build needs base MATLAB only; the tests of the sampler with several workers use Parallel Computing Toolbox
-          products: Parallel_Computing_Toolbox
+          products: |
+            Parallel_Computing_Toolbox
+            Statistics_and_Machine_Learning_Toolbox
           cache: true
 
       - name: Compiler information
@@ -138,7 +140,7 @@ jobs:
             addpath(genpath(fullfile(pwd, 'raven', 'src')));
             addpath(fullfile(pwd, 'raven', 'tests', 'function_tests'));
             [binDir, reason] = downloadPolytopeSolver('serial');
-            assert(startsWith(binDir, solverDir), 'RAVEN does not use the new serial bundle: %s', reason);
+            assert(strcmp(binDir, fullfile(solverDir, 'serial')), 'RAVEN does not use the new serial bundle: %s', reason);
             fprintf('serial bundle: %s\n', binDir);
             fprintf('openmp bundle: %s\n', downloadPolytopeSolver('openmp', true));
             fprintf('MATLAB %s, %s\n', version, computer('arch'));
