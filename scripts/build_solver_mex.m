@@ -45,7 +45,16 @@ switch solver
         % the interface version (the install script of the interface passes the same two definitions)
         defs = {['-DML_VER=' strrep(strrep(ver('matlab').Release, '(', ''), ')', '')], '-DOPTI_VER=3.00'};
         if ispc, defs{end + 1} = '-DSCIP_STATIC_LIB'; end
-        args = [{'-largeArrayDims', ['-I' incDir], ['-I' fullfile(s, 'Include')], '-output', 'scip', '-outdir', work}, defs, files, lib];
+        % the Ctrl-C handling of the interface calls utIsInterruptPending and utSetInterruptPending,
+        % which MATLAB provides in its ut library
+        if ispc
+            utFile = fullfile(matlabroot, 'extern', 'lib', 'win64', 'microsoft', 'libut.lib');
+            assert(isfile(utFile), 'MATLAB library %s not found', utFile);
+            utLib = {utFile};
+        else
+            utLib = {['-L' fullfile(matlabroot, 'bin', computer('arch'))], '-lut'};
+        end
+        args = [{'-largeArrayDims', ['-I' incDir], ['-I' fullfile(s, 'Include')], '-output', 'scip', '-outdir', work}, defs, files, lib, utLib];
         wrapper = {fullfile(srcDir, 'Source', 'scip.m'), fullfile(srcDir, 'Source', 'scipvar.m')};
         licences = {fullfile(srcDir, 'LICENSE'), fullfile(prefix, 'share', 'LICENSE-SCIP.txt'), fullfile(prefix, 'share', 'LICENSE-SoPlex.txt')};
 end
