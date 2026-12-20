@@ -195,7 +195,12 @@
         "macos-arm64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/polytopesampler-v1/polytopesampler-v1-macos-arm64.zip",
           "sha256": "2d7f176098e84a717b6abe5171778d4c40a22d2b04d9d63bfcc9697ff822a454",
-          "bytes": 243683
+          "bytes": 243683,
+          "provides": [
+            "PackedChol0",
+            "PackedChol1",
+            "PackedChol4"
+          ]
         },
         "macos-x86_64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/polytopesampler-v1/polytopesampler-v1-macos-x86_64.zip",
@@ -277,6 +282,99 @@
       },
       "description": "OpenMP build of the PolytopeSampler solver libraries for Linux x86_64: the double-double lanes run in parallel threads and give the same numbers as the serial build, bit by bit. Needs libgomp.",
       "license": "GPL-3.0-only (PolytopeSampler); the QD library is the modified BSD licence of LBNL (COPYING-qd); SuiteSparse AMD is BSD-3-Clause (COPYING-amd); METIS is Apache-2.0 (COPYING-metis)."
+    },
+    "glpkmex": {
+      "version": "5.0",
+      "provides": [
+        "glpkcc",
+        "glpk"
+      ],
+      "platforms": {
+        "linux-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/glpkmex-5.0/glpkmex-5.0-linux-x86_64.zip",
+          "sha256": "7e1243a9e3bd22b89a6fd4007c6aefa0d89ad1cd4ca9e7016835c497bc3fc0c0",
+          "bytes": 460581
+        },
+        "macos-arm64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/glpkmex-5.0/glpkmex-5.0-macos-arm64.zip",
+          "sha256": "cacb0252e0978952c76062a41b8af6d49f9de0ed4f3c1b547a8c83ba12cf58e7",
+          "bytes": 391082
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/glpkmex-5.0/glpkmex-5.0-macos-x86_64.zip",
+          "sha256": "6a978ebcc14f33bb04c5043619adcfa03c571971c202ef89967d84456632b847",
+          "bytes": 442941
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/glpkmex-5.0/glpkmex-5.0-windows-x86_64.zip",
+          "sha256": "61d221f5561b98c78ea7b6d9f33fcd9c99ca79b3b1d261c938e841e488860cde",
+          "bytes": 304664
+        }
+      },
+      "description": "MATLAB interface of GLPK (glpkmex, commit 137c003) for RAVEN: the mex file glpkcc and the wrapper glpk.m. The GLPK library is linked statically, so a bundle needs no installed solver. Built by the workflow build-solver-mex.yml on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB and solved a small LP and MILP before it was packed. The ZIP holds the GPL licence text.",
+      "license": "GPL-3.0."
+    },
+    "scipmex": {
+      "version": "9.2.4",
+      "provides": [
+        "scip",
+        "scipvar"
+      ],
+      "platforms": {
+        "linux-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/scipmex-9.2.4/scipmex-9.2.4-linux-x86_64.zip",
+          "sha256": "2f1644d5296be15adc17694558cfdcb5359357765b76fc7ffab003d4dff647fa",
+          "bytes": 4905063
+        },
+        "macos-arm64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/scipmex-9.2.4/scipmex-9.2.4-macos-arm64.zip",
+          "sha256": "8fab524c87c902db4bb2da7bf7a0853bb07efb1e5f1ce34439c9169874a86001",
+          "bytes": 3312320
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/scipmex-9.2.4/scipmex-9.2.4-macos-x86_64.zip",
+          "sha256": "ea28114b48426f9ffdfab83dbe49b367335660a783367c6e763bb2c672fb7c25",
+          "bytes": 3777276
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/scipmex-9.2.4/scipmex-9.2.4-windows-x86_64.zip",
+          "sha256": "b7d5b611436ac3df2af2facf72d8133c3d73476d7292c4284802d9bf76532539",
+          "bytes": 3477892
+        }
+      },
+      "description": "MATLAB interface of SCIP 9.2.4 (MatlabSCIPInterface, commit b26d69f) for RAVEN, with SoPlex as LP solver: the mex file scip and the wrappers scip.m and scipvar.m. SCIP and SoPlex are linked statically. Built by the workflow build-solver-mex.yml on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB and solved a small LP and MILP before it was packed. The ZIP holds the licences of the interface, SCIP and SoPlex.",
+      "license": "SCIP and SoPlex: Apache-2.0; MatlabSCIPInterface: BSD-2-Clause."
+    },
+    "highsmex": {
+      "version": "1.15.1",
+      "provides": [
+        "highsmex",
+        "callhighs"
+      ],
+      "platforms": {
+        "linux-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/highsmex-1.15.1/highsmex-1.15.1-linux-x86_64.zip",
+          "sha256": "971bcc35cd9536ba907372eca92525758d3425626889ebe2b98d1759c1879186",
+          "bytes": 3163630
+        },
+        "macos-arm64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/highsmex-1.15.1/highsmex-1.15.1-macos-arm64.zip",
+          "sha256": "e7204566f76ce1d9a49a1f204376e34d092dc00db7172492259218c95ea202cd",
+          "bytes": 1979527
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/highsmex-1.15.1/highsmex-1.15.1-macos-x86_64.zip",
+          "sha256": "035bb8f1c7b857375b5a01ac41198ec449603d1fb882de65796fa4a9e1cdb480",
+          "bytes": 2240833
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/highsmex-1.15.1/highsmex-1.15.1-windows-x86_64.zip",
+          "sha256": "8e6f1cf1e962964b94e3fb5fb8dda1b81725c90b13e29c7f2bb6ee0b721a5335",
+          "bytes": 1988186
+        }
+      },
+      "description": "MATLAB interface of HiGHS 1.15.1 (HiGHSMEX commit 5a9a000, not part of the HiGHS distribution) for RAVEN: the mex file highsmex and the wrapper callhighs.m (the only supported entry point), with highsoptset.m and verHiGHSMEX.m. HiGHS is built without HiPO, BLAS and zlib and linked statically. Built by the workflow build-highs-mex.yml (run 50543765965) on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB R2025b and solved an LP and a MILP. The macOS files require macOS 13.4 or later. The interface for the irreducible infeasible subsystem is not included.",
+      "license": "MIT (HiGHS and HiGHSMEX); the ZIP holds the licence texts and the third-party notices."
     }
   }
 }
