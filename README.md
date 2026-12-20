@@ -107,6 +107,30 @@ The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are up
 workflow artifacts; nothing is released. `scripts/build_highs_mex.m` does the compiling,
 testing and packing.
 
+### MEX bundle for libSBML
+
+The workflow `build-libsbml-mex.yml` (manual start only) compiles the MATLAB interface of
+[libSBML](https://github.com/sbmlteam/libsbml) (LGPL-2.1, `TranslateSBML` and `OutputSBML`) on
+Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The sources are in this
+repository: `third_party/libsbml` (version 5.22.0, with the stable packages `comp`, `distrib`,
+`fbc`, `groups`, `layout`, `multi`, `qual`, `render` and `spatial`), `third_party/expat` (Expat
+2.11.0, the XML parser) and `third_party/zlib` (zlib 1.4, for compressed SBML files). Compressed
+`.bz2` files are not supported. `scripts/vendor_libsbml.py` copies the sources from the pinned
+release archives after checking their SHA-256 sums (`--dry-run` lists what it would write); to
+change a version, edit the table in that script and run it. `scripts/build_libsbml_libs.sh` builds
+the three static libraries, the Linux files are compiled in the same glibc 2.28 container as the
+solver files (`scripts/build_libsbml_manylinux.sh`), and `scripts/build_libsbml_mex.m` compiles the
+other platforms, tests and packs. Every file is loaded in MATLAB, imports and exports the small
+model `tests/libsbml/minimal.xml` (with the Flux Balance Constraints package) and reports its
+libSBML version before it is packed. The ZIP `libsbmlmex-<libsbml version>-<os>-<arch>.zip` holds
+the package folder `+raven_sbml` with `TranslateSBML.<mexext>` and `OutputSBML.<mexext>`, called as
+`raven_sbml.TranslateSBML` and `raven_sbml.OutputSBML`, so that a libSBML of the same name on the
+MATLAB path is never called. The MATLAB files that the compiled files call by name (`isoctave`,
+`getStructure`, `isSBML_Model` and others) are in `+raven_sbml/private`; a file that is missing
+there ends MATLAB instead of raising an error. The licence texts and `VERSION.txt` sit next to the
+package folder. The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are
+uploaded as workflow artifacts; nothing is released.
+
 ## Building the PolytopeSampler bundles (maintainers)
 
 The workflow [`build-polytopesampler.yml`](.github/workflows/build-polytopesampler.yml)
