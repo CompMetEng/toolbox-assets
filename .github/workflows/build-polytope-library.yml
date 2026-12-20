@@ -1,7 +1,8 @@
 name: Build PolytopeSampler solver libraries
 
-# Compiles the solver of the PolytopeSampler from the sources vendored in RAVEN
-# (src/external/PolytopeSampler/resources/code/solver) into shared libraries with a C
+# Compiles the solver of the PolytopeSampler from the sources of this repository
+# (third_party/PolytopeSamplerMatlab, polytope-solver and third_party/order, assembled by
+# scripts/prepare_polytope_source.py) into shared libraries with a C
 # interface (polytope_solver_c.h) that Python loads with ctypes, on every platform,
 # tests the libraries with tests/polytope_library/test_polytope_library.py and uploads the
 # ZIP files and a checksum table as workflow artifacts. It does not create a release and does
@@ -12,10 +13,6 @@ name: Build PolytopeSampler solver libraries
 on:
   workflow_dispatch:
     inputs:
-      raven_ref:
-        description: Branch, tag or commit of CompMetEng/RAVEN that holds the solver sources and the C interface
-        required: true
-        default: feat/polytope-solver-c-api
       version:
         description: Content of the VERSION file and the part of the asset names after polytopesolver-
         required: true
@@ -53,14 +50,6 @@ jobs:
           path: assets
           persist-credentials: false
 
-      - name: Checkout RAVEN
-        uses: actions/checkout@v5
-        with:
-          repository: CompMetEng/RAVEN
-          ref: ${{ inputs.raven_ref }}
-          path: raven
-          persist-credentials: false
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -79,7 +68,7 @@ jobs:
       - name: Compiler information
         shell: bash
         run: |
-          echo "RAVEN commit: $(git -C raven rev-parse HEAD)"
+          echo "toolbox-assets commit: $(git -C assets rev-parse HEAD)"
           python --version
           python -c "import numpy, scipy; print('numpy', numpy.__version__, 'scipy', scipy.__version__)"
           case "$PLAT" in
@@ -88,9 +77,13 @@ jobs:
             windows-*) cl 2>&1 | sed -n 1p ;;
           esac
 
+      - name: Assemble the solver source
+        shell: bash
+        run: python assets/scripts/prepare_polytope_source.py source
+
       - name: Build the libraries and pack the bundles
         shell: bash
-        run: python assets/scripts/build_polytope_library.py --raven raven --out out --version "$BUNDLE_VERSION" --openmp auto
+        run: python assets/scripts/build_polytope_library.py --source source --out out --version "$BUNDLE_VERSION" --openmp auto
 
       - name: Test the libraries against the mex solver
         shell: bash
