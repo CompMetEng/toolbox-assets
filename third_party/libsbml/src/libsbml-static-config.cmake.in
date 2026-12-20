@@ -1,0 +1,29 @@
+get_filename_component(LIBSBML_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" PATH)
+include(CMakeFindDependencyMacro)
+
+list(APPEND CMAKE_MODULE_PATH "@CMAKE_INSTALL_PREFIX@/share/cmake/Modules")
+
+foreach (library @LIBSBML_LIBS@ @EXTRA_LIBS@)
+
+    string(FIND "${library}" "::" index)
+
+    if (${index} GREATER 0)
+      # found dependent library
+      string(SUBSTRING "${library}" 0 ${index} DEPENDENT_NAME)
+      message(VERBOSE "Looking for dependent library: ${DEPENDENT_NAME}")
+      set(_libsbml_dependency_args)
+      if (DEPENDENT_NAME STREQUAL "ZLIB")
+        # Empty, unless libsbml was built against a zlib that exports ZLIB::ZLIBSTATIC.
+        set(_libsbml_dependency_args @LIBSBML_ZLIB_FIND_ARGS@)
+      endif()
+      find_dependency(${DEPENDENT_NAME} ${_libsbml_dependency_args})
+    endif()
+
+endforeach()
+unset(_libsbml_dependency_args)
+
+if(NOT TARGET @LIBSBML_LIBRARY@-static)
+    include("${LIBSBML_CMAKE_DIR}/@LIBSBML_LIBRARY@-static-targets.cmake")
+endif()
+
+set(LIBSBML_LIBRARIES @LIBSBML_LIBRARY@-static)

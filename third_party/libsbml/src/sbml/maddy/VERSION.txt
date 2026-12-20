@@ -1,0 +1,3 @@
+From https://github.com/luciansmith/maddy
+
+Changes all proposed to the maddy core source.
