@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the shared library of the PolytopeSampler solver and pack the bundle ZIP files.
 
-The C++ solver in <raven>/src/external/PolytopeSampler/resources/code/solver is compiled with
+The C++ solver in <source>/solver (made by prepare_polytope_source.py) is compiled with
 the system compiler into one shared library per lane count (SIMD length 0, 1 and 4) and
 instruction set, which Python loads with ctypes (the C interface is polytope_solver_c.h).
 
@@ -27,7 +27,7 @@ Compilers: g++ on Linux, Clang on macOS, MSVC on Windows (cl must be on the PATH
 after vcvars64.bat). The compiler can be set with --cxx.
 
 Usage:
-  python build_polytope_library.py --raven <RAVEN checkout> --out <folder> --version <version> [--openmp auto|on|off]
+  python build_polytope_library.py --source <folder of prepare_polytope_source.py> --out <folder> --version <version> [--openmp auto|on|off]
 """
 import argparse
 import ctypes
@@ -225,16 +225,17 @@ def readme_text(kind_text, plat_text, version, compiler_text, flag_text, variant
         "4: four lanes) and SSE marks the build without AVX. Every library exports polytope_cpu_features\n"
         "and polytope_cpu_supports_avx2; load an SSE file first on x86_64 to ask whether the AVX2\n"
         "file can run.\n\n"
-        "The C++ source of these files, with the changes made for RAVEN, is in the RAVEN repository,\n"
-        "src/external/PolytopeSampler/resources/code/solver (https://github.com/CompMetEng/RAVEN);\n"
-        "the README there lists the changes and describes the interface.\n\n"
+        "The C++ source of these files is in https://github.com/CompMetEng/toolbox-assets: the upstream\n"
+        "solver in third_party/PolytopeSamplerMatlab with the patch in polytope-solver (the changes made for\n"
+        "RAVEN), the C interface in polytope-solver, and AMD and METIS in third_party/order;\n"
+        "scripts/prepare_polytope_source.py assembles it. polytope-solver/README.md describes the interface.\n\n"
         "Built with %s, flags %s; SIMD variants: %s.\n"
     ) % (kind_text, plat_text, version, compiler_text, flag_text, vtext)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--raven", required=True, help="folder of a RAVEN checkout")
+    ap.add_argument("--source", required=True, help="folder made by prepare_polytope_source.py (solver/ and LICENSE)")
     ap.add_argument("--out", required=True, help="output folder (work/ and dist/ are made in it)")
     ap.add_argument("--version", required=True, help="content of VERSION and part of the ZIP names")
     ap.add_argument("--openmp", choices=("auto", "on", "off"), default="auto",
@@ -244,9 +245,8 @@ def main():
     args = ap.parse_args()
 
     plat, plat_text, ext = detect_platform()
-    raven = Path(args.raven).resolve()
-    pkg = raven / "src" / "external" / "PolytopeSampler"
-    solver = pkg / "resources" / "code" / "solver"
+    pkg = Path(args.source).resolve()
+    solver = pkg / "solver"
     for f in ("PackedCholC.cpp", "PolytopeCpuC.cpp", "polytope_solver_c.h"):
         if not (solver / f).is_file():
             sys.exit("no %s in %s" % (f, solver))

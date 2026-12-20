@@ -1,9 +1,9 @@
-function result = build_polytopesampler(ravenRoot, outDir, version, openmpMode)
+function result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
 % build_polytopesampler  Compile the PolytopeSampler mex solver on this platform and pack the bundle.
 %
-%   result = build_polytopesampler(ravenRoot, outDir, version, openmpMode)
+%   result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
 %
-% Compiles the C++ solver in <ravenRoot>/src/external/PolytopeSampler/resources/code/solver
+% Compiles the C++ solver in <sourceDir>/solver
 % with the mex compiler that MATLAB has selected, checks that every compiled
 % file loads and answers the commands of the solver, and writes the bundle ZIP
 % files that downloadPolytopeSolver of RAVEN expects:
@@ -11,7 +11,7 @@ function result = build_polytopesampler(ravenRoot, outDir, version, openmpMode)
 %   polytopesampler-<version>-<platform>.zip          serial build (every platform)
 %   polytopesampler-openmp-<version>-<platform>.zip   OpenMP build (Linux x86_64 with g++ only)
 %
-% ravenRoot   : folder of a RAVEN checkout (with src/external/PolytopeSampler)
+% sourceDir   : folder made by scripts/prepare_polytope_source.py (solver/ and LICENSE)
 % outDir      : output folder; it gets work/<serial|openmp>/ (mex files) and dist/ (ZIPs, bundles-<platform>.json)
 % version     : content of the VERSION file and part of the asset names, for example 'f85505c-2'
 % openmpMode  : 'auto' (default: build OpenMP where it is supported), 'on' (error if it cannot be built) or 'off'
@@ -27,10 +27,10 @@ function result = build_polytopesampler(ravenRoot, outDir, version, openmpMode)
 if nargin < 3 || isempty(version), version = 'f85505c-2'; end
 if nargin < 4 || isempty(openmpMode), openmpMode = 'auto'; end
 assert(ismember(openmpMode, {'auto', 'on', 'off'}), 'openmpMode must be auto, on or off');
-ravenRoot = char(ravenRoot); outDir = char(outDir); version = char(version);
+sourceDir = char(sourceDir); outDir = char(outDir); version = char(version);
 
-pkg = fullfile(ravenRoot, 'src', 'external', 'PolytopeSampler');
-S = fullfile(pkg, 'resources', 'code', 'solver');
+pkg = sourceDir;
+S = fullfile(sourceDir, 'solver');
 Q = fullfile(S, 'qd');
 assert(isfile(fullfile(S, 'PackedChol.cpp')), 'no solver source in %s', S);
 ext = mexext;
@@ -251,9 +251,9 @@ txt = sprintf(['PolytopeSampler solver, %s build for %s, version %s\n\n' ...
     'Monte Carlo; https://github.com/ConstrainedSampler/PolytopeSamplerMatlab, commit f85505c,\n' ...
     'GNU General Public License v3, see LICENSE). The double-double arithmetic is the QD\n' ...
     'library (see COPYING-qd).\n\n' ...
-    'The C++ source of these files, with the changes made for RAVEN, is in the RAVEN repository,\n' ...
-    'src/external/PolytopeSampler/resources/code/solver (https://github.com/CompMetEng/RAVEN);\n' ...
-    'the README there lists the changes.\n\n' ...
+    'The C++ source of these files is the upstream source in third_party/PolytopeSamplerMatlab\n' ...
+    'of https://github.com/CompMetEng/toolbox-assets with the patch in polytope-solver there\n' ...
+    '(the changes made for RAVEN); scripts/prepare_polytope_source.py assembles it.\n\n' ...
     'Built with %s through the MATLAB mex interface, flags %s; SIMD variants: %s.\n'], ...
     kindText, platText, version, compilerText, flagText, vtext);
 end

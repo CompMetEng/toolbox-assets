@@ -109,12 +109,16 @@ testing and packing.
 
 ## Building the PolytopeSampler bundles (maintainers)
 
+The C++ source of the solver is in this repository (see [polytope-solver/README.md](polytope-solver/README.md)): the
+upstream solver in `third_party/PolytopeSamplerMatlab`, our patch and C interface in `polytope-solver`, and AMD and
+METIS in `third_party/order`. Both workflows below assemble it with `scripts/prepare_polytope_source.py`.
+
 The workflow [`build-polytopesampler.yml`](.github/workflows/build-polytopesampler.yml)
 compiles the solver on the platform it is meant for, so that the file extension
 (`mexa64`, `mexmaca64`, `mexmaci64`, `mexw64`) is the one of the MATLAB that loads it. It
 starts only by hand: **Actions** tab, **Build PolytopeSampler solver bundles**, **Run
 workflow**, with the inputs `raven_ref` (branch, tag or commit of CompMetEng/RAVEN with
-the solver sources; default `feat/crhmc-polytope`), `version` (the `VERSION` file and the
+the sampler code that the tests run; default `feat/crhmc-polytope`), `version` (the `VERSION` file and the
 asset names; must equal the version in RAVEN's `downloadPolytopeSolver`) and
 `matlab_release`.
 
@@ -129,10 +133,9 @@ file of this repository; publishing the ZIPs and the manifest stays a separate s
 ### Shared libraries of the PolytopeSampler solver (Python)
 
 The workflow `build-polytope-library.yml` (manual start only) compiles the C interface of the
-PolytopeSampler solver (`polytope_solver_c.h` in RAVEN, folder
-`src/external/PolytopeSampler/resources/code/solver`) into shared libraries that Python loads
-with `ctypes`, on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The inputs are
-`raven_ref` (default `feat/polytope-solver-c-api`) and `version` (default `f85505c-py1`).
+PolytopeSampler solver (`polytope_solver_c.h`, folder `polytope-solver`) into shared libraries that Python loads
+with `ctypes`, on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The input is
+`version` (default `f85505c-py1`).
 `scripts/build_polytope_library.py` compiles with g++ (Linux), Clang (macOS) or MSVC
 (Windows), tests every file, and packs the ZIPs `polytopesolver-<version>-<os>-<arch>.zip`
 (serial, every platform) and `polytopesolver-openmp-<version>-linux-x86_64.zip`. A ZIP holds
