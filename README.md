@@ -79,8 +79,9 @@ python scripts/publish_to_toolbox_assets.py release --tag manifest-v1 data/manif
 
 See `docs/maintenance/maintaining_binaries.md` and `maintaining_kegg_data.md` in
 raven-toolbox for the full procedure. Per-asset upstream sources and checksums are
-in [`PROVENANCE-binaries.txt`](PROVENANCE-binaries.txt) and
-[`PROVENANCE-polytopesampler.txt`](PROVENANCE-polytopesampler.txt).
+in [`PROVENANCE-binaries.txt`](PROVENANCE-binaries.txt),
+[`PROVENANCE-polytopesampler.txt`](PROVENANCE-polytopesampler.txt), and those of the MEX
+solver bundles in [`PROVENANCE-solver-mex.txt`](PROVENANCE-solver-mex.txt).
 
 ### MEX bundles for GLPK and SCIP
 
