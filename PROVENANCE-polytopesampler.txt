@@ -1,0 +1,142 @@
+PolytopeSampler solver bundles, releases polytopesampler-v1 (MATLAB mex files) and polytopesolver-v1 (Python shared libraries)
+
+Upstream: PolytopeSamplerMatlab, https://github.com/ConstrainedSampler/PolytopeSamplerMatlab,
+commit f85505c (5 October 2024), by Yunbum Kook, Yin Tat Lee, Ruoqi Shen, Santosh Vempala,
+Hongyu Chen and colleagues. Licence: GNU General Public License v3 (GPL-3.0-only); the text
+is LICENSE inside every ZIP. The double-double arithmetic is the QD library (modified BSD
+licence of LBNL), in COPYING-qd inside every ZIP. The ZIPs of the libraries also hold the
+licences of the ordering code: COPYING-amd (SuiteSparse AMD, BSD 3-clause, by Timothy A. Davis,
+Patrick R. Amestoy and Iain S. Duff) and COPYING-metis (METIS 5.1.0 with the part of GKlib
+that it needs, Apache License 2.0).
+
+Source of all files: the modified copy of the package in the RAVEN repository,
+src/external/PolytopeSampler/resources/code/solver (https://github.com/CompMetEng/RAVEN,
+branch of the sampleCRHMC work). The changes to the solver are listed in
+src/external/PolytopeSampler/README.md there: the lanes whose double-precision Cholesky
+accuracy estimate exceeds the threshold are recomputed in double-double precision in
+parallel with OpenMP (new mex commands setThreads, getThreads and hasOpenMP); each lane has
+its own work caches and its own sketch seed (seed + lane); without OpenMP the code is the
+serial version of the same computation. The OpenMP build gives the same numbers as the
+serial build, bit by bit. The header FloatArray.h includes immintrin.h only on x86 processors.
+The libraries are built from the same solver code through a C interface (polytope_solver_c.h)
+that Python loads with ctypes, plus the ordering function polytope_order (AMD and nested
+dissection, solver/order in RAVEN) that gives the orders of MATLAB's amd and dissect.
+
+Build: every file is compiled on its own platform by the workflows
+.github/workflows/build-polytopesampler.yml (mex files, scripts/build_polytopesampler.m, MATLAB
+R2025b mex; run 50548636210) and .github/workflows/build-polytope-library.yml (libraries,
+scripts/build_polytope_library.py; run 50548639264). The RAVEN tests tSampling and
+tPolytopeSampler run against the mex ZIPs, and tests/polytope_library compares the libraries
+with the mex solver, before the ZIPs are uploaded. The Linux files are built in a manylinux
+container with glibc 2.28 and libstdc++ and libgcc linked statically, so that they need no
+newer system libraries: the highest glibc symbol is 2.25 in the mex files and 2.27 in the
+libraries. The OpenMP bundles need libgomp. Compilers and flags:
+  Linux x86_64: g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-11), -O2 -DNDEBUG
+    -fno-predictive-commoning, -mavx2 -mfma for the AVX2 files and no -m flag for the SSE files;
+    the OpenMP bundles add -fopenmp.
+  Windows x86_64: Visual C++ 2022 (mex files /O2; libraries MSVC cl, /O2 /DNDEBUG), /arch:AVX2
+    for the AVX2 files.
+  macOS Intel: Apple Clang 17.0.0, -O2 -DNDEBUG. The files with the AVX2 names are built without
+    AVX2 instructions, like the SSE files, because the AVX2 build crashed on heap memory that
+    macOS does not align to 32 bytes.
+  macOS Apple silicon: Apple Clang 17.0.0, -O2 -DNDEBUG; the code has no NEON path, so the
+    lanes are plain C++ arrays (mex files PackedChol{0,1,4}arm with extension .mexmaca64, no
+    cpuInfo; libraries libpolytopesolver{0,1,4} without SSE variants).
+The ZIPs have no OpenMP except the Linux OpenMP bundles. A seed gives the same sampler code on
+all platforms; the samples can still differ in the last bits between compilers and CPUs.
+
+Members of each ZIP, then checksums (SHA-256, bytes). Each ZIP also holds VERSION (v1).
+
+Release polytopesampler-v1:
+
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol0.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol0SSE.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol1.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol1SSE.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol4.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  PackedChol4SSE.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  cpuInfo.mexa64
+  polytopesampler-v1-linux-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, README.txt
+
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol0.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol0SSE.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol1.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol1SSE.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol4.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  PackedChol4SSE.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  cpuInfo.mexa64
+  polytopesampler-openmp-v1-linux-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, README.txt
+
+  polytopesampler-v1-macos-arm64.zip  <-  PackedChol0arm.mexmaca64
+  polytopesampler-v1-macos-arm64.zip  <-  PackedChol1arm.mexmaca64
+  polytopesampler-v1-macos-arm64.zip  <-  PackedChol4arm.mexmaca64
+  polytopesampler-v1-macos-arm64.zip  <-  VERSION, LICENSE, COPYING-qd, README.txt
+
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol0.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol0SSE.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol1.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol1SSE.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol4.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  PackedChol4SSE.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  cpuInfo.mexmaci64
+  polytopesampler-v1-macos-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, README.txt
+
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol0.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol0SSE.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol1.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol1SSE.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol4.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  PackedChol4SSE.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  cpuInfo.mexw64
+  polytopesampler-v1-windows-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, README.txt
+
+  336fe1efdbd003316508010d603999a03bebe167082b1d920e386327e042ce86   4150312  polytopesampler-v1-linux-x86_64.zip
+  d24aa149f6e118ccd3af771f8dcd3fb1d82a7842c6c3d12faeb52d28e715ba6b   4157775  polytopesampler-openmp-v1-linux-x86_64.zip
+  2d7f176098e84a717b6abe5171778d4c40a22d2b04d9d63bfcc9697ff822a454    243683  polytopesampler-v1-macos-arm64.zip
+  086ff4940be93894c56125c1fabf5523564a5a44198e69f9b08d639a2b1fa908    591389  polytopesampler-v1-macos-x86_64.zip
+  df338b903380d2b27dc9821f272f2483311deb8825f0ea426246f8941d3a9fab    396020  polytopesampler-v1-windows-x86_64.zip
+
+Release polytopesolver-v1:
+
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver0.so
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver0SSE.so
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver1.so
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver1SSE.so
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver4.so
+  polytopesolver-v1-linux-x86_64.zip  <-  libpolytopesolver4SSE.so
+  polytopesolver-v1-linux-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, COPYING-amd, COPYING-metis, README.txt
+
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver0.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver0SSE.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver1.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver1SSE.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver4.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  libpolytopesolver4SSE.so
+  polytopesolver-openmp-v1-linux-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, COPYING-amd, COPYING-metis, README.txt
+
+  polytopesolver-v1-macos-arm64.zip  <-  libpolytopesolver0.dylib
+  polytopesolver-v1-macos-arm64.zip  <-  libpolytopesolver1.dylib
+  polytopesolver-v1-macos-arm64.zip  <-  libpolytopesolver4.dylib
+  polytopesolver-v1-macos-arm64.zip  <-  VERSION, LICENSE, COPYING-qd, COPYING-amd, COPYING-metis, README.txt
+
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver0.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver0SSE.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver1.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver1SSE.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver4.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  libpolytopesolver4SSE.dylib
+  polytopesolver-v1-macos-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, COPYING-amd, COPYING-metis, README.txt
+
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver0.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver0SSE.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver1.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver1SSE.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver4.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  libpolytopesolver4SSE.dll
+  polytopesolver-v1-windows-x86_64.zip  <-  VERSION, LICENSE, COPYING-qd, COPYING-amd, COPYING-metis, README.txt
+
+  380d8bd50269a54c076f29f138031532ac49fc6073a2bfbf5e96349fd2f17880   4862340  polytopesolver-v1-linux-x86_64.zip
+  06ed5d4ffeacb04cd301dbb9b8fc8bff7b5c636a80937447573048f988cc9034   4868425  polytopesolver-openmp-v1-linux-x86_64.zip
+  0990d0961d4cd4c55eb970c6b5c7679cb2e3d700d196080d1f76050b0279297a    711745  polytopesolver-v1-macos-arm64.zip
+  8d6ec624306003fc3bd6899e9bae71f1befbfbf96980808a6072e8b2caddff5a   1694479  polytopesolver-v1-macos-x86_64.zip
+  cec5287102de66ff5fdb49a1f9453206ce1f57a37a3444c61838e516a28be8b8   1466803  polytopesolver-v1-windows-x86_64.zip

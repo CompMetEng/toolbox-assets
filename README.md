@@ -25,6 +25,7 @@ URLs here.
 |---|---|---|
 | **KEGG data** | `kegg118`, … | reference-model + tables (`*_core.tar.gz`), `*_taxonomy.gz`, prokaryote/eukaryote HMM libraries (`*.hmm.gz`) |
 | **Binaries** | `blast-<v>`, `diamond-<v>`, `hmmer-<v>` | per-platform ZIPs `<bundle>-<version>-<os>-<arch>.zip` (executables + license + any runtime DLL) |
+| **PolytopeSampler** | `polytopesampler-v<N>`, `polytopesolver-v<N>` | solver of the constrained Riemannian Hamiltonian Monte Carlo sampler (RAVEN `sampleCRHMC`, raven-toolbox `sample_crhmc`): per-platform ZIPs `polytopesampler[-openmp]-v<N>-<os>-<arch>.zip` (MATLAB mex files) and `polytopesolver[-openmp]-v<N>-<os>-<arch>.zip` (shared libraries for Python), with the GPL, QD, AMD and METIS licences and a `VERSION` file; the `-openmp` ZIPs exist for Linux x86_64 |
 | **Transporters** | `transporters-<date>` | transporter Pfam HMMs and the TCDB DIAMOND database, with TCDB substrates and ChEBI relations (raven-toolbox) |
 | **BRENDA** | `brenda-<release>-<build>` | kcat, specific activity and molecular weight tables, screened kcat measurements with sequences and substrates, and combination parameters (GECKO, geckopy); `<build>` counts rebuilds from the same BRENDA release |
 | **Manifest** | `manifest-v<N>` (+ [`manifest.json`](manifest.json) on `main`) | the index: every asset's URL + SHA256 + size |
@@ -77,7 +78,8 @@ python scripts/publish_to_toolbox_assets.py release --tag manifest-v1 data/manif
 
 See `docs/maintenance/maintaining_binaries.md` and `maintaining_kegg_data.md` in
 raven-toolbox for the full procedure. Per-asset upstream sources and checksums are
-in [`PROVENANCE-binaries.txt`](PROVENANCE-binaries.txt).
+in [`PROVENANCE-binaries.txt`](PROVENANCE-binaries.txt) and
+[`PROVENANCE-polytopesampler.txt`](PROVENANCE-polytopesampler.txt).
 
 ### MEX bundles for GLPK and SCIP
 
@@ -108,6 +110,14 @@ workflow artifacts; nothing is released. `scripts/build_highs_mex.m` does the co
 testing and packing.
 
 ## Building the PolytopeSampler bundles (maintainers)
+
+The releases `polytopesampler-v1` and `polytopesolver-v1` hold the bundles of version `v1`
+(upstream commit f85505c with the changes of the RAVEN copy). The version is the one in the
+`VERSION` file, in the asset names and in RAVEN's `downloadPolytopeSolver` and raven-toolbox's
+manifest entries. The Linux files are built in a manylinux container with glibc 2.28, with
+libstdc++ and libgcc linked statically: the mex files need glibc 2.25 or newer and the libraries
+glibc 2.27 or newer, and the OpenMP bundles also need libgomp. Compilers, run ids and checksums
+are in [`PROVENANCE-polytopesampler.txt`](PROVENANCE-polytopesampler.txt).
 
 The workflow [`build-polytopesampler.yml`](.github/workflows/build-polytopesampler.yml)
 compiles the solver on the platform it is meant for, so that the file extension
@@ -154,5 +164,7 @@ release and changes no manifest.
 This repo's own text (README, manifest) is provided as-is. **Each asset carries its
 upstream license**, included inside the ZIP / recorded in the manifest: BLAST+
 (public domain, NCBI), DIAMOND (GPL-3.0-only), HMMER (BSD-3-Clause), GLPK and glpkmex
-(GPL-3.0), SCIP and SoPlex (Apache-2.0), MatlabSCIPInterface (BSD-2-Clause). KEGG-derived
+(GPL-3.0), SCIP and SoPlex (Apache-2.0), MatlabSCIPInterface (BSD-2-Clause), PolytopeSampler
+(GPL-3.0-only; the QD library under the modified BSD licence of LBNL, SuiteSparse AMD under
+BSD-3-Clause, METIS under Apache-2.0). KEGG-derived
 data is redistributed under permission from KEGG and is subject to KEGG's terms.
