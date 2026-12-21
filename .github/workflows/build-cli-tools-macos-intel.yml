@@ -1,0 +1,125 @@
+name: Build BLAST+, DIAMOND and HMMER for macOS Intel
+
+# Makes the ZIPs blast-<version>-macos-x86_64.zip, diamond-<version>-macos-x86_64.zip and
+# hmmer-<version>-macos-x86_64.zip that RAVEN's downloadRavenBinaries uses on Intel Macs.
+#   BLAST+  the blastp and makeblastdb of the NCBI build for Intel Macs (ncbi-blast-<v>+-x64-macosx)
+#   DIAMOND built from the source of the release tag
+#   HMMER   built from the source tarball (hmmsearch only)
+# Every download is checked against the SHA-256 sum that is written below. Each tool is run on a
+# small test case before it is packed. The ZIPs hold the executables with bare names (RAVEN renames
+# the files of macOS to <name>.mac) and the licence text. The ZIPs and a table of SHA-256 sums are
+# uploaded as workflow artifacts; the workflow does not create a release and does not change the
+# manifest.
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLAST_VERSION: "2.17.0"
+  BLAST_URL: https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.17.0/ncbi-blast-2.17.0+-x64-macosx.tar.gz
+  BLAST_SHA256: 0f4cc34dec108ac92a55df676365ce6751171f8377d195c13ee2f59f5e01770c
+  DIAMOND_VERSION: "2.1.17"
+  DIAMOND_URL: https://github.com/bbuchfink/diamond/archive/refs/tags/v2.1.17.tar.gz
+  DIAMOND_SHA256: 71d0bad8453823f25c92634d00cf8dac02972840a19f4d34783e1e52d2d13d77
+  HMMER_VERSION: "3.4.0"
+  HMMER_URL: http://eddylab.org/software/hmmer/hmmer-3.4.tar.gz
+  HMMER_SHA256: ca70d94fd0cf271bd7063423aabb116d42de533117343a9b27a65c17ff06fbf3
+  MACOSX_DEPLOYMENT_TARGET: "13.4"
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download and check the sources
+        run: |
+          set -euo pipefail
+          mkdir -p work/src work/out
+          cd work/src
+          for t in BLAST DIAMOND HMMER; do
+            url_var="${t}_URL"; sha_var="${t}_SHA256"
+            curl -fsSL --retry 3 -o "$t.tar.gz" "${!url_var}"
+            echo "${!sha_var}  $t.tar.gz" | shasum -a 256 -c -
+            mkdir "$t"
+            tar xzf "$t.tar.gz" -C "$t" --strip-components=1
+          done
+
+      - name: BLAST+ (NCBI build)
+        run: |
+          set -euo pipefail
+          d=work/pack/blast; mkdir -p "$d"
+          cp work/src/BLAST/bin/blastp work/src/BLAST/bin/makeblastdb work/src/BLAST/LICENSE "$d/"
+
+      - name: DIAMOND (from source)
+        run: |
+          set -euo pipefail
+          cmake -S work/src/DIAMOND -B work/build-diamond -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET"
+          cmake --build work/build-diamond -j "$(sysctl -n hw.ncpu)"
+          d=work/pack/diamond; mkdir -p "$d"
+          cp work/build-diamond/diamond "$d/"
+          cp work/src/DIAMOND/LICENSE "$d/"
+
+      - name: HMMER (from source)
+        run: |
+          set -euo pipefail
+          cd work/src/HMMER
+          ./configure
+          make -j "$(sysctl -n hw.ncpu)"
+          d=../../pack/hmmer; mkdir -p "$d"
+          cp src/hmmsearch "$d/"
+          cp LICENSE "$d/"
+
+      - name: Test every executable and check what it needs
+        run: |
+          set -euo pipefail
+          cd work
+          cat > t.fa <<'FA'
+          >p1
+          MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVAKGGLL
+          >p2
+          MSTNPKPQRKTKRNTNRRPQDVKFPGGGQIVGGVYLLPRRGPRLGVRATRKTSERSQPRGRRQPIPKARRPEGRTWAQPGYPWPLYGNEGCGWAGWLLSPRGSRPSWGPTDPRRRSRNLGKVIDTLTCGFADLMGYIPLVGAPLGGVARALAHGVRVLEDGVNYATGNLPGCSFSIFLLALLSCLTVPASA
+          FA
+          # BLAST+
+          ./pack/blast/makeblastdb -in t.fa -dbtype prot -out tdb >/dev/null
+          ./pack/blast/blastp -query t.fa -db tdb -outfmt 6 | grep -q '^p1'
+          # DIAMOND
+          ./pack/diamond/diamond makedb --in t.fa -d tdmnd >/dev/null
+          ./pack/diamond/diamond blastp -q t.fa -d tdmnd -o dm.tsv >/dev/null
+          grep -q '^p1' dm.tsv
+          # HMMER: hmmsearch against a profile that hmmbuild (built next to it) makes from the sequence
+          printf '# STOCKHOLM 1.0\nA   ACDEFGHIKL\nB   ACDEFGHIKL\n//\n' > a.sto
+          src/HMMER/src/hmmbuild --amino t.hmm a.sto >/dev/null
+          ./pack/hmmer/hmmsearch t.hmm t.fa >/dev/null
+          # the executables need only the system libraries
+          for f in pack/*/blastp pack/*/makeblastdb pack/*/diamond pack/*/hmmsearch; do
+            echo "== $f"; file "$f"; otool -L "$f"; otool -l "$f" | grep -A3 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' | grep -E 'minos|version' || true
+            if otool -L "$f" | tail -n +2 | grep -vE '^\s*(/usr/lib/|/System/Library/)'; then
+              echo "::error::$f links a library outside the system"; exit 1
+            fi
+          done
+
+      - name: Pack the ZIPs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for t in blast:$BLAST_VERSION diamond:$DIAMOND_VERSION hmmer:$HMMER_VERSION; do
+            name="${t%%:*}"; ver="${t##*:}"
+            ( cd "work/pack/$name" && zip -q -X "$GITHUB_WORKSPACE/dist/$name-$ver-macos-x86_64.zip" * )
+          done
+          ( cd dist && shasum -a 256 *.zip | tee SHA256SUMS.txt; ls -l *.zip )
+
+      - name: Upload the ZIPs
+        uses: actions/upload-artifact@v5
+        with:
+          name: cli-tools-macos-x86_64
+          path: dist/*
