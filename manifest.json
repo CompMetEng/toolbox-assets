@@ -123,9 +123,14 @@
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/blast-2.17.0/blast-2.17.0-windows-x86_64.zip",
           "sha256": "b80d6ee1c1f85b8c18ae009e7d2ee844738d1a17338928570f5113ecd16e8326",
           "bytes": 13016674
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/blast-2.17.0/blast-2.17.0-macos-x86_64.zip",
+          "sha256": "30695a6dd5f1408ee177af2653fd0bfb22384514fc09a031a1a57297929ffa6a",
+          "bytes": 17693402
         }
       },
-      "description": "NCBI BLAST+ (homology reconstruction). Windows ZIP bundles nghttp2.dll.",
+      "description": "NCBI BLAST+ (homology reconstruction). Windows ZIP bundles nghttp2.dll. The macOS Intel files are the NCBI build for Intel Macs and require macOS 14 or later.",
       "license": "Public domain (NCBI)."
     },
     "diamond": {
@@ -148,9 +153,14 @@
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/diamond-2.1.17/diamond-2.1.17-windows-x86_64.zip",
           "sha256": "daabab3d6072f4a37e701a5e02944f0fbcf8791ae5daa125fb7b5daed4a9be6d",
           "bytes": 3341980
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/diamond-2.1.17/diamond-2.1.17-macos-x86_64.zip",
+          "sha256": "504c0c238614cbd9d238fd8eb4b18ec6bc2bc869f2ee91964d31ee94c53cc79e",
+          "bytes": 3261630
         }
       },
-      "description": "DIAMOND protein aligner (homology reconstruction).",
+      "description": "DIAMOND protein aligner (homology reconstruction). The macOS Intel file is built from source with the deployment target macOS 13.4.",
       "license": "GPL-3.0-only."
     },
     "hmmer": {
@@ -173,9 +183,14 @@
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/hmmer-3.4.0/hmmer-3.4.0-macos-arm64.zip",
           "sha256": "89596237e4a6a325a5f8526983696a1197e6970b1352db81a9817a165cd62f82",
           "bytes": 339284
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/hmmer-3.4.0/hmmer-3.4.0-macos-x86_64.zip",
+          "sha256": "2a93222eca061f106b5bd7aabd9268f6f3c351281b4a60785cb192fc7a6d7b66",
+          "bytes": 404224
         }
       },
-      "description": "HMMER hmmsearch (KEGG HMM query). Linux/macOS 3.4.0; Windows is the native 3.3.2 build (Cygwin, bundles cygwin1.dll) \u2014 reads the same HMMER3/f format.",
+      "description": "HMMER hmmsearch (KEGG HMM query). Linux/macOS 3.4.0; Windows is the native 3.3.2 build (Cygwin, bundles cygwin1.dll) \u2014 reads the same HMMER3/f format. The macOS Intel file is built from source with the deployment target macOS 13.4.",
       "license": "BSD-3-Clause."
     },
     "polytopesampler": {
