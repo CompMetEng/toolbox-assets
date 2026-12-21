@@ -91,7 +91,8 @@ jobs:
           FA
           # BLAST+
           ./pack/blast/makeblastdb -in t.fa -dbtype prot -out tdb >/dev/null
-          ./pack/blast/blastp -query t.fa -db tdb -outfmt 6 | grep -q '^p1'
+          ./pack/blast/blastp -query t.fa -db tdb -outfmt 6 -out bl.tsv
+          grep -q '^p1' bl.tsv
           # DIAMOND
           ./pack/diamond/diamond makedb --in t.fa -d tdmnd >/dev/null
           ./pack/diamond/diamond blastp -q t.fa -d tdmnd -o dm.tsv >/dev/null
