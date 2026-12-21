@@ -32,3 +32,12 @@ hmmer-3.4.0-macos-arm64.zip  <-  software/hmmer/LICENSE  @ aa5e2c670f2f9cb7d0405
 hmmer-3.3.2-windows-x86_64.zip  <-  software/hmmer/hmmsearch.exe  @ v2.10.5
 hmmer-3.3.2-windows-x86_64.zip  <-  software/hmmer/cygwin1.dll  @ v2.10.5
 hmmer-3.3.2-windows-x86_64.zip  <-  software/hmmer/LICENSE  @ v2.10.5
+
+macOS Intel (macos-x86_64), built by the workflow build-cli-tools-macos-intel.yml (run 50738761274, macos-15-intel runner):
+  blast-2.17.0-macos-x86_64.zip    <-  blastp, makeblastdb, LICENSE of ncbi-blast-2.17.0+-x64-macosx.tar.gz (NCBI, sha256 0f4cc34dec108ac92a55df676365ce6751171f8377d195c13ee2f59f5e01770c); requires macOS 14 or later
+  diamond-2.1.17-macos-x86_64.zip  <-  diamond, LICENSE built from https://github.com/bbuchfink/diamond/archive/refs/tags/v2.1.17.tar.gz (sha256 71d0bad8453823f25c92634d00cf8dac02972840a19f4d34783e1e52d2d13d77), deployment target macOS 13.4
+  hmmer-3.4.0-macos-x86_64.zip     <-  hmmsearch, LICENSE built from http://eddylab.org/software/hmmer/hmmer-3.4.tar.gz (sha256 ca70d94fd0cf271bd7063423aabb116d42de533117343a9b27a65c17ff06fbf3), deployment target macOS 13.4
+
+  30695a6dd5f1408ee177af2653fd0bfb22384514fc09a031a1a57297929ffa6a   17693402  blast-2.17.0-macos-x86_64.zip
+  504c0c238614cbd9d238fd8eb4b18ec6bc2bc869f2ee91964d31ee94c53cc79e    3261630  diamond-2.1.17-macos-x86_64.zip
+  2a93222eca061f106b5bd7aabd9268f6f3c351281b4a60785cb192fc7a6d7b66     404224  hmmer-3.4.0-macos-x86_64.zip
