@@ -1,0 +1,2 @@
+https://github.com/sbmlteam/libsbml/archive/refs/tags/v5.22.0.tar.gz
+sha256 6e873d9455ebb922e81e12ad7f16bd7f21a01851e973c5ee8118cc62842a6869

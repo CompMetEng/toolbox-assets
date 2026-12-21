@@ -1,0 +1,110 @@
+name: Build libSBML MEX bundles
+
+# Builds the MATLAB interface of libSBML (TranslateSBML and OutputSBML) from the sources in
+# third_party/ with the libraries linked statically, on Linux x86_64, Windows x86_64, macOS Apple
+# silicon and macOS Intel. Every compiled file is loaded in MATLAB, imports and exports a small
+# model with the Flux Balance Constraints package and reports its libSBML version before it is
+# packed. The ZIPs libsbmlmex-<version>-<os>-<arch>.zip and a table of SHA-256 sums are uploaded as
+# workflow artifacts. The workflow does not create a release and does not change the manifest: the
+# maintainer downloads the artifacts and publishes them.
+#
+# Runs only when started by hand (Actions tab, "Run workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      matlab_release:
+        description: MATLAB release used for the build and the tests (for example R2025b or latest)
+        required: true
+        default: R2025b
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.plat }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {plat: linux-x86_64,   os: ubuntu-22.04}
+          - {plat: macos-arm64,    os: macos-15}
+          - {plat: macos-x86_64,   os: macos-15-intel}
+          # windows-latest has a Visual Studio that mex does not know; windows-2022 has Visual Studio 2022
+          - {plat: windows-x86_64, os: windows-2022}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAT: ${{ matrix.plat }}
+
+    steps:
+      - name: Checkout toolbox-assets
+        uses: actions/checkout@v5
+        with:
+          path: assets
+          persist-credentials: false
+
+      - name: Read the libSBML version
+        run: echo "LIBSBML_VERSION=$(tr -d '[:space:]' < assets/third_party/libsbml/VERSION.txt)" >> "$GITHUB_ENV"
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ inputs.matlab_release }}
+          cache: true
+
+      - name: Build the Linux files in a glibc 2.28 container
+        if: ${{ startsWith(matrix.plat, 'linux') }}
+        run: |
+          # Files built on the runner (glibc 2.35) need a newer glibc and libstdc++ than RHEL 8 or
+          # Ubuntu 20.04 have. The container has glibc 2.28 and the C++ runtime is linked statically.
+          # The MATLAB of the runner supplies headers and libraries.
+          MATLAB_ROOT=$(dirname "$(dirname "$(readlink -f "$(which matlab)")")")
+          echo "MATLAB root $MATLAB_ROOT"
+          docker run --rm -e WORK=/w -e MATLAB_ROOT=/matlab \
+            -v "$GITHUB_WORKSPACE:/w" -v "$MATLAB_ROOT:/matlab:ro" \
+            quay.io/pypa/manylinux_2_28_x86_64 bash /w/assets/scripts/build_libsbml_manylinux.sh
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          echo "PREBUILT_DIR=$GITHUB_WORKSPACE/out/prebuilt" >> "$GITHUB_ENV"
+
+      - name: Build zlib, Expat and libSBML (static libraries)
+        if: ${{ !startsWith(matrix.plat, 'linux') }}
+        run: |
+          case "$PLAT" in
+            windows-*)    ARGS=(-G "Visual Studio 17 2022" -A x64) ;;
+            macos-arm64)  ARGS=(-DCMAKE_OSX_ARCHITECTURES=arm64  -DCMAKE_OSX_DEPLOYMENT_TARGET=13.4) ;;
+            macos-x86_64) ARGS=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.4) ;;
+          esac
+          bash assets/scripts/build_libsbml_libs.sh "$PWD/assets" "$PWD/build-libsbml" "$PWD/prefix-libsbml" "${ARGS[@]}"
+
+      - name: Compile, test and pack the MEX files
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            addpath(fullfile(pwd, 'assets', 'scripts'));
+            build_libsbml_mex(fullfile(pwd, 'assets'), fullfile(pwd, 'prefix-libsbml'), fullfile(pwd, 'out'), getenv('LIBSBML_VERSION'), getenv('PLAT'), getenv('PREBUILT_DIR'));
+
+      - name: Checksums
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, json, os
+          rows = {}
+          for z in sorted(glob.glob('out/dist/*.zip')):
+              b = open(z, 'rb').read()
+              rows[os.path.basename(z)] = {'sha256': hashlib.sha256(b).hexdigest(), 'bytes': len(b)}
+          json.dump(rows, open('out/dist/checksums-' + os.environ['PLAT'] + '.json', 'w'), indent=1)
+          print(json.dumps(rows, indent=1))
+          PY
+
+      - name: Upload the bundle
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: libsbml-mex-${{ matrix.plat }}
+          path: out/dist/*
+          if-no-files-found: warn

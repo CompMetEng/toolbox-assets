@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "generated": "2026-12-20",
+  "generated": "2026-12-21",
   "data": {
     "kegg": {
       "version": "kegg120",
@@ -375,6 +375,37 @@
       },
       "description": "MATLAB interface of HiGHS 1.15.1 (HiGHSMEX commit 5a9a000, not part of the HiGHS distribution) for RAVEN: the mex file highsmex and the wrapper callhighs.m (the only supported entry point), with highsoptset.m and verHiGHSMEX.m. HiGHS is built without HiPO, BLAS and zlib and linked statically. Built by the workflow build-highs-mex.yml (run 50543765965) on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB R2025b and solved an LP and a MILP. The macOS files require macOS 13.4 or later. The interface for the irreducible infeasible subsystem is not included.",
       "license": "MIT (HiGHS and HiGHSMEX); the ZIP holds the licence texts and the third-party notices."
+    },
+    "libsbmlmex": {
+      "version": "5.22.0",
+      "provides": [
+        "raven_sbml.TranslateSBML",
+        "raven_sbml.OutputSBML"
+      ],
+      "platforms": {
+        "linux-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-linux-x86_64.zip",
+          "sha256": "50cb6837dc400ffb4fa3bdb6d587de3645fcc4a10d069e375d6dac84e96943ca",
+          "bytes": 8241291
+        },
+        "macos-arm64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-macos-arm64.zip",
+          "sha256": "c3e6ecb45d3f0c226730ad15bd0d23ed5a39ada6d668b7fa934b1b837f94c06f",
+          "bytes": 5564257
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-macos-x86_64.zip",
+          "sha256": "1be122deec6c251bb5348124396d759cd4d529ba554c028770efd6c1b3d69d04",
+          "bytes": 5764619
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-windows-x86_64.zip",
+          "sha256": "f5f187ccf7493957e83fc50b4e3232e2f3d281a31c044d5cffeb3fe673f92de1",
+          "bytes": 4033555
+        }
+      },
+      "description": "MATLAB interface of libSBML 5.22.0 for RAVEN, in the package +raven_sbml: the mex files TranslateSBML and OutputSBML and the MATLAB helper functions they call (in +raven_sbml/private), with the licence texts. libSBML is built with the stable packages (comp, distrib, fbc, groups, layout, multi, qual, render, spatial, l3v2extendedmath), with Expat and zlib, and linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50693833067) on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB and read and wrote a model with the Flux Balance Constraints package.",
+      "license": "LGPL-2.1"
     }
   }
 }

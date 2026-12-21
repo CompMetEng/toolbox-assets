@@ -1,0 +1,279 @@
+--- a/solver/PackedChol.cpp
++++ b/solver/PackedChol.cpp
+@@ -1,3 +1,4 @@
++// Modified for RAVEN on 17 December 2026; the changes are listed in src/external/PolytopeSampler/README.md.
+ #include <cstring>
+ #include "mex_utils.h"
+ #include "PackedCSparse/PackedChol.h"
+@@ -112,6 +113,30 @@
+ 		{
+ 			env::outputDoubleArray(solver->numExact.data(), chol_k + 1);
+ 		}
++		else if (!strcmp(cmd, "setThreads"))
++		{
++			// number of threads for the lanes that run in double-double precision;
++			// kept between 1 and the number of lanes, and 1 without OpenMP
++			double t = env::inputScalar<double>();
++			int n = (t >= 1.0) ? (int)(t < (double)chol_k ? t : (double)chol_k) : 1;
++#ifdef _OPENMP
++			solver->threads = n;
++#else
++			solver->threads = 1;
++#endif
++		}
++		else if (!strcmp(cmd, "getThreads"))
++		{
++			env::outputScalar<double>((double)solver->threads);
++		}
++		else if (!strcmp(cmd, "hasOpenMP"))
++		{
++#ifdef _OPENMP
++			env::outputScalar<double>(1.0);
++#else
++			env::outputScalar<double>(0.0);
++#endif
++		}
+ 		else if (!strcmp(cmd, "delete"))
+ 		{
+ 			delete solver;
+--- a/solver/PackedCSparse/FloatArray.h
++++ b/solver/PackedCSparse/FloatArray.h
+@@ -1,5 +1,7 @@
+ #pragma once
++#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+ #include <immintrin.h>
++#endif
+ #include <random>
+ #include <type_traits>
+ 
+--- a/solver/PackedCSparse/PackedChol.h
++++ b/solver/PackedCSparse/PackedChol.h
+@@ -1,6 +1,12 @@
++// Modified for RAVEN on 17 December 2026; the changes are listed in src/external/PolytopeSampler/README.md.
+ #pragma once
+ #include <random>
++#ifdef _OPENMP
++#include <omp.h>
++#endif
+ #include <vector>
++#include <exception>
++#include <memory>
+ #include "SparseMatrix.h"
+ #include "chol.h"
+ #include "multiply.h"
+@@ -24,6 +30,27 @@
+ 		set(out[j], idx, double(in[j]));
+ }
+ 
++// Collects the first exception thrown inside an OpenMP region. An exception
++// must not leave a parallel region, so every iteration runs through run()
++// and the caller rethrows with rethrow() after the region.
++struct ParallelErrors
++{
++	std::exception_ptr first;
++	bool failed = false;
++	template <typename F> void run(F&& f)
++	{
++		try { f(); }
++		catch (...)
++		{
++			#pragma omp critical(PackedCholErrors)
++			{
++				if (!failed) { failed = true; first = std::current_exception(); }
++			}
++		}
++	}
++	void rethrow() { if (failed) std::rethrow_exception(first); }
++};
++
+ template <int k, typename Ti>
+ struct PackedChol
+ {
+@@ -39,6 +66,7 @@
+ 	std::vector<size_t> exactIdx; // k size array. Indices we perform high precision calculation
+ 	std::vector<size_t> numExact; // number of times we perform high precision decompose (length k+1, the last one records how many times we do decompose)
+ 	bool decomposed = false;
++	int threads = 1; // threads for the lanes in high precision (OpenMP build only); never above k
+ 	
+ 	// preprocess info for different CSparse operations (PackedDouble)
+ 	MultiplyOutput<Tx2, Ti> H; // cache for H = A W A'
+@@ -47,10 +75,10 @@
+ 	LeverageJLOutput<Tx2, Ti> diagPJL; // cache for L = chol(H)
+ 
+ 	// preprocess info for different CSparse operations (dd_real)
+-	MultiplyOutput<Te, Ti> H_exact; // cache for H = A W A'
+-	CholOutput<Te, Ti> L_exact; // cache for L = chol(H)
+-	LeverageOutput<Te, Ti> diagP_exact; // cache for L = chol(H)
+-	LeverageJLOutput<Te, Ti> diagPJL_exact; // cache for L = chol(H)
++	MultiplyOutput<Te, Ti> H_exact[k]; // cache for H = A W A' (one per lane so lanes can run in parallel)
++	CholOutput<Te, Ti> L_exact[k]; // cache for L = chol(H)
++	LeverageOutput<Te, Ti> diagP_exact[k];
++	LeverageJLOutput<Te, Ti> diagPJL_exact[k];
+ 	SparseMatrix<Te, Ti> Le[k]; // store output of L_exact
+ 
+ 	PackedChol(const SparseMatrix<Tx, Ti>& A_)
+@@ -64,7 +92,7 @@
+ 	void setSeed(unsigned long long seed)
+ 	{
+ 		diagPJL.gen.seed(seed);
+-		diagPJL_exact.gen.seed(seed);
++		for (size_t i = 0; i < k; i++) diagPJL_exact[i].gen.seed(seed + i);
+ 	}
+ 
+ 	bool allExact()
+@@ -112,27 +140,31 @@
+ 
+ 		if (hasExact())
+ 		{
+-			Te* w_exact = new Te[n];
+-
+-			for (size_t i : exactIdx)
++			const int nex = (int)exactIdx.size();
++			ParallelErrors errs;
++			#pragma omp parallel for schedule(dynamic,1) num_threads(threads < nex ? threads : nex) if(nex > 1 && threads > 1)
++			for (int ii = 0; ii < nex; ii++)
+ 			{
+-				++numExact[i];
+-				get_slice(w_exact, w.get(), n, i);
+-				multiply(H_exact, A, w_exact, At);
+-				chol(L_exact, H_exact);
+-
+-				// copy result to Le[i]
+-				if (!Le[i].initialized())
+-					Le[i] = std::move(L_exact.template clone<Te, Ti>());
+-				else
+-				{
+-					Ti nz = L_exact.nnz();
+-					for (Ti s = 0; s < nz; ++s)
+-						Le[i].x[s] = (L_exact.x[s]);
+-				}
++				errs.run([&]() {
++					size_t i = exactIdx[ii];
++					std::unique_ptr<Te[]> w_exact(new Te[n]);
++					++numExact[i];
++					get_slice(w_exact.get(), w.get(), n, i);
++					multiply(H_exact[i], A, w_exact.get(), At);
++					chol(L_exact[i], H_exact[i]);
++
++					// copy result to Le[i]
++					if (!Le[i].initialized())
++						Le[i] = std::move(L_exact[i].template clone<Te, Ti>());
++					else
++					{
++						Ti nz = L_exact[i].nnz();
++						for (Ti s = 0; s < nz; ++s)
++							Le[i].x[s] = (L_exact[i].x[s]);
++					}
++				});
+ 			}
+-
+-			delete[] w_exact;
++			errs.rethrow();
+ 		}
+         return acc;
+ 	}
+@@ -246,19 +278,27 @@
+ 		if (hasExact())
+ 		{
+ 			Ti m = A.m;
+-			Te* b_exact = new Te[m];
+-			Te* out_exact = new Te[m];
+-
+-			for (size_t i : exactIdx)
++			const int nex = (int)exactIdx.size();
++			std::vector<std::vector<double>> res(nex);
++			ParallelErrors errs;
++			#pragma omp parallel for schedule(dynamic,1) num_threads(threads < nex ? threads : nex) if(nex > 1 && threads > 1)
++			for (int ii = 0; ii < nex; ii++)
+ 			{
+-				get_slice(b_exact, b, m, i);
+-				lsolve(Le[i], b_exact, out_exact);
+-				ltsolve(Le[i], out_exact, out_exact);
+-				set_slice(out, out_exact, m, i);
++				errs.run([&]() {
++					size_t i = exactIdx[ii];
++					std::unique_ptr<Te[]> b_exact(new Te[m]);
++					std::unique_ptr<Te[]> out_exact(new Te[m]);
++					get_slice(b_exact.get(), b, m, i);
++					lsolve(Le[i], b_exact.get(), out_exact.get());
++					ltsolve(Le[i], out_exact.get(), out_exact.get());
++					res[ii].resize(m);
++					for (Ti j = 0; j < m; j++) res[ii][j] = double(out_exact[j]);
++				});
+ 			}
+-
+-			delete[] b_exact;
+-			delete[] out_exact;
++			errs.rethrow();
++			// lanes share SIMD registers, so they are written after the parallel region
++			for (int ii = 0; ii < nex; ii++)
++				for (Ti j = 0; j < m; j++) set(out[j], exactIdx[ii], res[ii][j]);
+ 		}
+ 	};
+ 
+@@ -281,14 +321,26 @@
+ 		if (hasExact())
+ 		{
+ 			Te T1 = Te(1.0), T2 = Te(2.0);
+-			for (size_t i : exactIdx)
++			const int nex = (int)exactIdx.size();
++			std::vector<std::vector<double>> res(nex);
++			ParallelErrors errs;
++			#pragma omp parallel for schedule(dynamic,1) num_threads(threads < nex ? threads : nex) if(nex > 1 && threads > 1)
++			for (int ii = 0; ii < nex; ii++)
+ 			{
+-				leverage(diagP_exact, Le[i], A, At);
+-
+-				Te* tau = diagP_exact.x.get();
+-				for (Ti j = 0; j < n; j++)
+-					set(out[j], i, Tx(T1 - tau[j] * get(w[j], i)));
++				errs.run([&]() {
++					size_t i = exactIdx[ii];
++					leverage(diagP_exact[i], Le[i], A, At);
++
++					Te* tau = diagP_exact[i].x.get();
++					res[ii].resize(n);
++					for (Ti j = 0; j < n; j++)
++						res[ii][j] = Tx(T1 - tau[j] * get(w[j], i));
++				});
+ 			}
++			errs.rethrow();
++			// lanes share SIMD registers, so they are written after the parallel region
++			for (int ii = 0; ii < nex; ii++)
++				for (Ti j = 0; j < n; j++) set(out[j], exactIdx[ii], res[ii][j]);
+ 		}
+ 	}
+ 
+@@ -311,14 +363,26 @@
+ 		if (hasExact())
+ 		{
+ 			Te T1 = Te(1.0), T2 = Te(2.0);
+-			for (size_t i : exactIdx)
++			const int nex = (int)exactIdx.size();
++			std::vector<std::vector<double>> res(nex);
++			ParallelErrors errs;
++			#pragma omp parallel for schedule(dynamic,1) num_threads(threads < nex ? threads : nex) if(nex > 1 && threads > 1)
++			for (int ii = 0; ii < nex; ii++)
+ 			{
+-				leverageJL(diagPJL_exact, Le[i], A, At, JL_k);
+-
+-				Te* tau = diagPJL_exact.x.get();
+-				for (Ti j = 0; j < n; j++)
+-					set(out[j], i, Tx(T1 - tau[j] * get(w[j], i)));
++				errs.run([&]() {
++					size_t i = exactIdx[ii];
++					leverageJL(diagPJL_exact[i], Le[i], A, At, JL_k);
++
++					Te* tau = diagPJL_exact[i].x.get();
++					res[ii].resize(n);
++					for (Ti j = 0; j < n; j++)
++						res[ii][j] = Tx(T1 - tau[j] * get(w[j], i));
++				});
+ 			}
++			errs.rethrow();
++			// lanes share SIMD registers, so they are written after the parallel region
++			for (int ii = 0; ii < nex; ii++)
++				for (Ti j = 0; j < n; j++) set(out[j], exactIdx[ii], res[ii][j]);
+ 		}
+ 	}
+ 

@@ -1,8 +1,8 @@
 name: Build PolytopeSampler solver bundles
 
-# Compiles the mex solver of the PolytopeSampler from the sources vendored in RAVEN
-# (src/external/PolytopeSampler/resources/code/solver) on every platform that RAVEN
-# supports, tests the compiled files with the RAVEN test suites tSampling and
+# Compiles the mex solver of the PolytopeSampler from the sources of this repository
+# (third_party/PolytopeSamplerMatlab and polytope-solver, assembled by
+# scripts/prepare_polytope_source.py) on every platform that RAVEN supports, tests the compiled files with the RAVEN test suites tSampling and
 # tPolytopeSampler, and uploads the bundle ZIPs and a checksum table as workflow
 # artifacts. It does not create a release and does not change the manifest: the
 # maintainer downloads the artifacts and publishes them (see README.md).
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       raven_ref:
-        description: Branch, tag or commit of CompMetEng/RAVEN that holds the solver sources
+        description: Branch, tag or commit of CompMetEng/RAVEN with the sampler code that the tests run
         required: true
         default: feat/crhmc-polytope
       version:
@@ -73,6 +73,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Assemble the solver source
+        shell: bash
+        run: python assets/scripts/prepare_polytope_source.py source
+
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
         with:
@@ -86,7 +90,7 @@ jobs:
       - name: Compiler information
         shell: bash
         run: |
-          echo "RAVEN commit: $(git -C raven rev-parse HEAD)"
+          echo "toolbox-assets commit: $(git -C assets rev-parse HEAD)"; echo "RAVEN commit (tests): $(git -C raven rev-parse HEAD)"
           case "$PLAT" in
             linux-*)   g++ --version | sed -n 1p; ldd --version | sed -n 1p ;;
             macos-*)   clang++ --version | sed -n 1p; xcodebuild -version | sed -n 1p; sysctl -n machdep.cpu.brand_string ;;
@@ -99,7 +103,7 @@ jobs:
           command: |
             disp(mex.getCompilerConfigurations('C++', 'Installed'));
             addpath(fullfile(pwd, 'assets', 'scripts'));
-            build_polytopesampler(fullfile(pwd, 'raven'), fullfile(pwd, 'out'), getenv('BUNDLE_VERSION'), 'auto');
+            build_polytopesampler(fullfile(pwd, 'source'), fullfile(pwd, 'out'), getenv('BUNDLE_VERSION'), 'auto');
 
       - name: Let the RAVEN checkout know the Intel macOS bundle
         if: ${{ matrix.plat == 'macos-x86_64' }}

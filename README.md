@@ -26,7 +26,7 @@ URLs here.
 | **KEGG data** | `kegg118`, … | reference-model + tables (`*_core.tar.gz`), `*_taxonomy.gz`, prokaryote/eukaryote HMM libraries (`*.hmm.gz`) |
 | **Binaries** | `blast-<v>`, `diamond-<v>`, `hmmer-<v>` | per-platform ZIPs `<bundle>-<version>-<os>-<arch>.zip` (executables + license + any runtime DLL) |
 | **PolytopeSampler** | `polytopesampler-v<N>`, `polytopesolver-v<N>` | solver of the constrained Riemannian Hamiltonian Monte Carlo sampler (RAVEN `sampleCRHMC`, raven-toolbox `sample_crhmc`): per-platform ZIPs `polytopesampler[-openmp]-v<N>-<os>-<arch>.zip` (MATLAB mex files) and `polytopesolver[-openmp]-v<N>-<os>-<arch>.zip` (shared libraries for Python), with the GPL, QD, AMD and METIS licences and a `VERSION` file; the `-openmp` ZIPs exist for Linux x86_64 |
-| **MEX solvers** | `glpkmex-<v>`, `scipmex-<v>`, `highsmex-<v>` | MATLAB interfaces of GLPK, SCIP (with SoPlex) and HiGHS for RAVEN (`downloadRavenSolver`): per-platform ZIPs `<bundle>-<version>-<os>-<arch>.zip` with the mex file, the MATLAB wrapper and the licence texts; the solver libraries are linked statically |
+| **MEX solvers** | `glpkmex-<v>`, `scipmex-<v>`, `highsmex-<v>`, `libsbmlmex-<v>` | MATLAB interfaces of GLPK, SCIP (with SoPlex), HiGHS and libSBML for RAVEN (`downloadRavenBinaries`): per-platform ZIPs `<bundle>-<version>-<os>-<arch>.zip` with the mex file, the MATLAB wrapper and the licence texts; the solver libraries are linked statically |
 | **Transporters** | `transporters-<date>` | transporter Pfam HMMs and the TCDB DIAMOND database, with TCDB substrates and ChEBI relations (raven-toolbox) |
 | **BRENDA** | `brenda-<release>-<build>` | kcat, specific activity and molecular weight tables, screened kcat measurements with sequences and substrates, and combination parameters (GECKO, geckopy); `<build>` counts rebuilds from the same BRENDA release |
 | **Manifest** | `manifest-v<N>` (+ [`manifest.json`](manifest.json) on `main`) | the index: every asset's URL + SHA256 + size |
@@ -111,6 +111,30 @@ The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are up
 workflow artifacts; nothing is released. `scripts/build_highs_mex.m` does the compiling,
 testing and packing.
 
+### MEX bundle for libSBML
+
+The workflow `build-libsbml-mex.yml` (manual start only) compiles the MATLAB interface of
+[libSBML](https://github.com/sbmlteam/libsbml) (LGPL-2.1, `TranslateSBML` and `OutputSBML`) on
+Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The sources are in this
+repository: `third_party/libsbml` (version 5.22.0, with the stable packages `comp`, `distrib`,
+`fbc`, `groups`, `layout`, `multi`, `qual`, `render` and `spatial`), `third_party/expat` (Expat
+2.11.0, the XML parser) and `third_party/zlib` (zlib 1.4, for compressed SBML files). Compressed
+`.bz2` files are not supported. `scripts/vendor_libsbml.py` copies the sources from the pinned
+release archives after checking their SHA-256 sums (`--dry-run` lists what it would write); to
+change a version, edit the table in that script and run it. `scripts/build_libsbml_libs.sh` builds
+the three static libraries, the Linux files are compiled in the same glibc 2.28 container as the
+solver files (`scripts/build_libsbml_manylinux.sh`), and `scripts/build_libsbml_mex.m` compiles the
+other platforms, tests and packs. Every file is loaded in MATLAB, imports and exports the small
+model `tests/libsbml/minimal.xml` (with the Flux Balance Constraints package) and reports its
+libSBML version before it is packed. The ZIP `libsbmlmex-<libsbml version>-<os>-<arch>.zip` holds
+the package folder `+raven_sbml` with `TranslateSBML.<mexext>` and `OutputSBML.<mexext>`, called as
+`raven_sbml.TranslateSBML` and `raven_sbml.OutputSBML`, so that a libSBML of the same name on the
+MATLAB path is never called. The MATLAB files that the compiled files call by name (`isoctave`,
+`getStructure`, `isSBML_Model` and others) are in `+raven_sbml/private`; a file that is missing
+there ends MATLAB instead of raising an error. The licence texts and `VERSION.txt` sit next to the
+package folder. The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are
+uploaded as workflow artifacts; nothing is released.
+
 ## Building the PolytopeSampler bundles (maintainers)
 
 The releases `polytopesampler-v1` and `polytopesolver-v1` hold the bundles of version `v1`
@@ -121,12 +145,16 @@ libstdc++ and libgcc linked statically: the mex files need glibc 2.25 or newer a
 glibc 2.27 or newer, and the OpenMP bundles also need libgomp. Compilers, run ids and checksums
 are in [`PROVENANCE-polytopesampler.txt`](PROVENANCE-polytopesampler.txt).
 
+The C++ source of the solver is in this repository (see [polytope-solver/README.md](polytope-solver/README.md)): the
+upstream solver in `third_party/PolytopeSamplerMatlab`, our patch and C interface in `polytope-solver`, and AMD and
+METIS in `third_party/order`. Both workflows below assemble it with `scripts/prepare_polytope_source.py`.
+
 The workflow [`build-polytopesampler.yml`](.github/workflows/build-polytopesampler.yml)
 compiles the solver on the platform it is meant for, so that the file extension
 (`mexa64`, `mexmaca64`, `mexmaci64`, `mexw64`) is the one of the MATLAB that loads it. It
 starts only by hand: **Actions** tab, **Build PolytopeSampler solver bundles**, **Run
 workflow**, with the inputs `raven_ref` (branch, tag or commit of CompMetEng/RAVEN with
-the solver sources; default `feat/crhmc-polytope`), `version` (the `VERSION` file and the
+the sampler code that the tests run; default `feat/crhmc-polytope`), `version` (the `VERSION` file and the
 asset names; must equal the version in RAVEN's `downloadPolytopeSolver`) and
 `matlab_release`.
 
@@ -141,10 +169,9 @@ file of this repository; publishing the ZIPs and the manifest stays a separate s
 ### Shared libraries of the PolytopeSampler solver (Python)
 
 The workflow `build-polytope-library.yml` (manual start only) compiles the C interface of the
-PolytopeSampler solver (`polytope_solver_c.h` in RAVEN, folder
-`src/external/PolytopeSampler/resources/code/solver`) into shared libraries that Python loads
-with `ctypes`, on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The inputs are
-`raven_ref` (default `feat/polytope-solver-c-api`) and `version` (default `f85505c-py1`).
+PolytopeSampler solver (`polytope_solver_c.h`, folder `polytope-solver`) into shared libraries that Python loads
+with `ctypes`, on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The input is
+`version` (default `f85505c-py1`).
 `scripts/build_polytope_library.py` compiles with g++ (Linux), Clang (macOS) or MSVC
 (Windows), tests every file, and packs the ZIPs `polytopesolver-<version>-<os>-<arch>.zip`
 (serial, every platform) and `polytopesolver-openmp-<version>-linux-x86_64.zip`. A ZIP holds
