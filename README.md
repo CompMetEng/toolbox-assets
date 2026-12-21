@@ -131,7 +131,9 @@ the package folder `+raven_sbml` with `TranslateSBML.<mexext>` and `OutputSBML.<
 `raven_sbml.TranslateSBML` and `raven_sbml.OutputSBML`, so that a libSBML of the same name on the
 MATLAB path is never called. The MATLAB files that the compiled files call by name (`isoctave`,
 `getStructure`, `isSBML_Model` and others) are in `+raven_sbml/private`; a file that is missing
-there ends MATLAB instead of raising an error. The licence texts and `VERSION.txt` sit next to the
+there ends MATLAB instead of raising an error. Two of them, `getStructureFieldnames` and
+`getDefaultValues`, are also callable as `raven_sbml.getStructureFieldnames` and
+`raven_sbml.getDefaultValues` (forwarders that RAVEN's `exportModel` uses). The licence texts and `VERSION.txt` sit next to the
 package folder. The macOS files require macOS 13.4 or later. The ZIPs and a SHA-256 table are
 uploaded as workflow artifacts; nothing is released.
 
