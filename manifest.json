@@ -380,31 +380,33 @@
       "version": "5.22.0",
       "provides": [
         "raven_sbml.TranslateSBML",
-        "raven_sbml.OutputSBML"
+        "raven_sbml.OutputSBML",
+        "raven_sbml.getStructureFieldnames",
+        "raven_sbml.getDefaultValues"
       ],
       "platforms": {
         "linux-x86_64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-linux-x86_64.zip",
-          "sha256": "50cb6837dc400ffb4fa3bdb6d587de3645fcc4a10d069e375d6dac84e96943ca",
-          "bytes": 8241291
+          "sha256": "8b0a563f182ef4aec914a6be7b0d55ed1c392e7a990707970287217f64856579",
+          "bytes": 8242000
         },
         "macos-arm64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-macos-arm64.zip",
-          "sha256": "c3e6ecb45d3f0c226730ad15bd0d23ed5a39ada6d668b7fa934b1b837f94c06f",
-          "bytes": 5564257
+          "sha256": "6d2fff15ffd327e0ece41a1a4bf240074c4d57c49979e439ba3685bc601c6f56",
+          "bytes": 5564967
         },
         "macos-x86_64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-macos-x86_64.zip",
-          "sha256": "1be122deec6c251bb5348124396d759cd4d529ba554c028770efd6c1b3d69d04",
-          "bytes": 5764619
+          "sha256": "81faf418775c966ed3a0c3f49dd0c1f1622faf598a4977e1a0b4943bd25874dc",
+          "bytes": 5765323
         },
         "windows-x86_64": {
           "url": "https://github.com/CompMetEng/toolbox-assets/releases/download/libsbmlmex-5.22.0/libsbmlmex-5.22.0-windows-x86_64.zip",
-          "sha256": "f5f187ccf7493957e83fc50b4e3232e2f3d281a31c044d5cffeb3fe673f92de1",
-          "bytes": 4033555
+          "sha256": "34a223dac8d5f0571723c149af2f7293a5b0a886a2b235c3814f13d3b66f6188",
+          "bytes": 4034257
         }
       },
-      "description": "MATLAB interface of libSBML 5.22.0 for RAVEN, in the package +raven_sbml: the mex files TranslateSBML and OutputSBML and the MATLAB helper functions they call (in +raven_sbml/private), with the licence texts. libSBML is built with the stable packages (comp, distrib, fbc, groups, layout, multi, qual, render, spatial, l3v2extendedmath), with Expat and zlib, and linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50693833067) on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB and read and wrote a model with the Flux Balance Constraints package.",
+      "description": "MATLAB interface of libSBML 5.22.0 for RAVEN, in the package +raven_sbml: the mex files TranslateSBML and OutputSBML and the MATLAB helper functions they call (in +raven_sbml/private, two of them also as public functions), with the licence texts. libSBML is built with the stable packages (comp, distrib, fbc, groups, layout, multi, qual, render, spatial, l3v2extendedmath), with Expat and zlib, and linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50700732676) on Linux x86_64 (glibc 2.28 container), macOS Apple silicon, macOS Intel and Windows x86_64; every file was loaded in MATLAB and read and wrote a model with the Flux Balance Constraints package.",
       "license": "LGPL-2.1"
     }
   }

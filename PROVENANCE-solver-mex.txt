@@ -155,14 +155,14 @@ MATLAB interface of libSBML 5.22.0 (TranslateSBML and OutputSBML) in the package
 raven_sbml.TranslateSBML and raven_sbml.OutputSBML. The sources are in this repository (third_party/libsbml,
 third_party/expat, third_party/zlib; scripts/vendor_libsbml.py). libSBML is built with the stable packages
 (comp, distrib, fbc, groups, layout, multi, qual, render, spatial and l3v2extendedmath), Expat and zlib, and
-linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50693833067)
+linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50700732676)
 on the platforms above; every file is loaded from a clean folder, reads a model with the Flux Balance
 Constraints package and reports libSBML 5.22.0 before it is packed. The SHA-256 sums of the release assets
 equal those of the ZIPs of the run (compared on 21 December 2026). Each ZIP holds +raven_sbml/TranslateSBML and
 +raven_sbml/OutputSBML (.mexa64, .mexmaca64, .mexmaci64 or .mexw64), the 11 helper functions in
-+raven_sbml/private, LICENSE-libSBML.txt, COPYING-libSBML.txt, COPYING-Expat.txt, LICENSE-zlib.txt and VERSION.txt.
++raven_sbml/private, the public forwarders getStructureFieldnames.m and getDefaultValues.m in +raven_sbml, LICENSE-libSBML.txt, COPYING-libSBML.txt, COPYING-Expat.txt, LICENSE-zlib.txt and VERSION.txt.
 
-  50cb6837dc400ffb4fa3bdb6d587de3645fcc4a10d069e375d6dac84e96943ca   8241291  libsbmlmex-5.22.0-linux-x86_64.zip
-  c3e6ecb45d3f0c226730ad15bd0d23ed5a39ada6d668b7fa934b1b837f94c06f   5564257  libsbmlmex-5.22.0-macos-arm64.zip
-  1be122deec6c251bb5348124396d759cd4d529ba554c028770efd6c1b3d69d04   5764619  libsbmlmex-5.22.0-macos-x86_64.zip
-  f5f187ccf7493957e83fc50b4e3232e2f3d281a31c044d5cffeb3fe673f92de1   4033555  libsbmlmex-5.22.0-windows-x86_64.zip
+  8b0a563f182ef4aec914a6be7b0d55ed1c392e7a990707970287217f64856579   8242000  libsbmlmex-5.22.0-linux-x86_64.zip
+  6d2fff15ffd327e0ece41a1a4bf240074c4d57c49979e439ba3685bc601c6f56   5564967  libsbmlmex-5.22.0-macos-arm64.zip
+  81faf418775c966ed3a0c3f49dd0c1f1622faf598a4977e1a0b4943bd25874dc   5765323  libsbmlmex-5.22.0-macos-x86_64.zip
+  34a223dac8d5f0571723c149af2f7293a5b0a886a2b235c3814f13d3b66f6188   4034257  libsbmlmex-5.22.0-windows-x86_64.zip
