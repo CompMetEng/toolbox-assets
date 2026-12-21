@@ -14,7 +14,8 @@ function build_libsbml_mex(repoDir, prefix, outDir, libVersion, plat, prebuiltDi
 % The ZIP libsbmlmex-<version>-<plat>.zip holds the package folder +raven_sbml with
 % TranslateSBML.<mexext> and OutputSBML.<mexext> (called as raven_sbml.TranslateSBML and
 % raven_sbml.OutputSBML) and, in +raven_sbml/private, the MATLAB files that the compiled files call
-% by name. A library of the same name elsewhere on the MATLAB path is therefore never called. The
+% by name, and the public functions raven_sbml.getStructureFieldnames and raven_sbml.getDefaultValues
+% (forwarders to two of those files). A library of the same name elsewhere on the MATLAB path is therefore never called. The
 % licence texts and VERSION.txt sit next to the package folder. The files are loaded in a clean
 % folder, import and export a small model with the Flux Balance Constraints package, and report
 % their libSBML version before they are packed.
@@ -99,6 +100,15 @@ for k = 1:numel(helpers)
     assert(isfile(fullfile(binding, helpers{k})), 'helper %s not found', helpers{k});
     copyfile(fullfile(binding, helpers{k}), priv);
 end
+% RAVEN's exportModel builds the blank SBML structure with these two helpers; the forwarders make
+% them callable as raven_sbml.<name> (inside the forwarder the name resolves to the private file)
+for name = {'getStructureFieldnames', 'getDefaultValues'}
+    fid = fopen(fullfile(pkg, [name{1} '.m']), 'w');
+    fprintf(fid, ['function varargout = %s(varargin)\n' ...
+        '%% Public entry to the helper of the same name in the private folder of this package.\n' ...
+        '[varargout{1:max(nargout,1)}] = %s(varargin{:});\nend\n'], name{1}, name{1});
+    fclose(fid);
+end
 end
 
 function testLibsbml(folder, xmlFile, libVersion)
@@ -114,6 +124,9 @@ raven_sbml.OutputSBML(m, out);
 m2 = raven_sbml.TranslateSBML(out);
 delete(out);
 assert(numel(m2.species) == 2 && numel(m2.reaction) == 1, 're-import after export failed');
+fields = raven_sbml.getStructureFieldnames('model', 3, 1, {'fbc'}, 2);
+values = raven_sbml.getDefaultValues('model', 3, 1, {'fbc'}, 2);
+assert(any(strcmp(fields, 'species')) && numel(values) == numel(fields), 'the forwarders of the structure helpers failed');
 info = raven_sbml.OutputSBML;
 assert(startsWith(info.libSBML_version_string, libVersion), 'libSBML reports %s, expected %s', info.libSBML_version_string, libVersion);
 fprintf('libSBML %s: import and export of the test model passed, from %s\n', info.libSBML_version_string, which('raven_sbml.TranslateSBML'));
