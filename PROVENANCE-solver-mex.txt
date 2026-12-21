@@ -1,0 +1,168 @@
+MEX interfaces of GLPK, SCIP, HiGHS and libSBML, releases glpkmex-5.0, scipmex-9.2.4, highsmex-1.15.1 and libsbmlmex-5.22.0
+
+These ZIPs are built from source by the workflows in this repository and are not copies of
+upstream binaries, so the file has the form of PROVENANCE-polytopesampler.txt and not the
+"file <- upstream path" lines of PROVENANCE-binaries.txt. Each ZIP holds the compiled MEX file
+(extension .mexa64, .mexmaca64, .mexmaci64 or .mexw64), the MATLAB wrapper and the licence texts of
+the interface and of the solver. The solver libraries are linked statically.
+
+Build: every file is compiled on its own platform by a workflow of this repository and loaded in
+MATLAB R2025b, where it solves a small LP and MILP, before the ZIPs are uploaded as workflow
+artifacts. The SHA-256 sums of the ZIPs
+of the runs named below equal those of the release assets (compared on 20 December 2026). Linux files are built in the
+quay.io/pypa/manylinux_2_28_x86_64 container (glibc 2.28) with libstdc++ and libgcc linked
+statically (scripts/build_linux_manylinux.sh, scripts/build_highs_manylinux.sh); the build
+fails if a file needs a newer glibc than 2.25 or a shared libstdc++. The compiler version in the
+container is not recorded in the run outputs. The other platforms are built on the GitHub runners
+macos-15 (Apple silicon), macos-15-intel (Intel) and windows-2022 (Visual Studio 2022); the
+Xcode and Visual Studio versions of the runner images are not recorded in the run outputs either.
+
+glpkmex 5.0 (release glpkmex-5.0)
+  Upstream: GLPK 5.0 (GNU Linear Programming Kit, tarball glpk-5.0.tar.gz from ftp.gnu.org,
+    SHA-256 4a1013eebb50f728fc601bdd833b0b2870333c3b3e5a816eeba921d95bec6f15), licence GPL-3.0;
+    MATLAB interface glpkmex (https://github.com/blegat/glpkmex, commit
+    137c003dd66a9bd93947e985f19fd2b8b8629ee3), GPL-3.0 (COPYING in the ZIP). The interface
+    source file is glpkcc.cpp; the MEX file is glpkcc.<mexext> and the wrapper is glpk.m.
+  Built by: workflow build-solver-mex.yml, run 50498392504 (branch main, commit 9aea0d6),
+    scripts/build_solver_mex.m. GLPK is configured with --disable-shared, without GMP and zlib
+    (Linux, macOS) or taken from the vcpkg port glpk:x64-windows-static-md (Windows).
+  Release assets: 4 ZIPs, below.
+
+scipmex 9.2.4 (release scipmex-9.2.4)
+  Upstream: SCIP Optimization Suite 9.2.4 (tarball scipoptsuite-9.2.4.tgz from scipopt.org,
+    SHA-256 4327736efa07a83eb08580d339409936dfe40864a1670dc5fc75d3e3df78d290), which includes
+    SoPlex as the LP solver. SCIP and SoPlex: Apache License 2.0 (LICENSE-SCIP.txt,
+    LICENSE-SoPlex.txt). MATLAB interface MatlabSCIPInterface
+    (https://github.com/scipopt/MatlabSCIPInterface, commit
+    b26d69f2cb4c75b6630b89d41853d48919aade08), BSD-2-Clause (LICENSE in the ZIP, the OPTI
+    Toolbox licence adapted by Nicolai Simon and Marc Pfetsch). The MEX file is scip.<mexext>,
+    the wrappers are scip.m and scipvar.m.
+  Built by: workflow build-solver-mex.yml, run 50498392504 (branch main, commit 9aea0d6),
+    scripts/build_solver_mex.m with CMake, without PaPILO, ZIMPL, GMP, Boost, zlib, IPOPT and
+    LAPACK. The macOS deployment target is 11.0. The compile line defines ML_VER and OPTI_VER
+    and links MATLAB's ut library.
+  Release assets: 4 ZIPs, below.
+
+highsmex 1.15.1 (release highsmex-1.15.1)
+  Upstream: HiGHS 1.15.1 (release tarball v1.15.1, SHA-256
+    a840d269dff2fafb371dd247df13ad5e026d7ce3b35ad3dc1eedd59bf0c2fb16), licence MIT
+    (LICENSE-HiGHS.txt); MATLAB interface HiGHSMEX (https://github.com/savyasachi/HiGHSMEX,
+    commit 5a9a000cd4beaea2ad515acb07be24f50734d724, not part of the HiGHS distribution), licence
+    MIT (LICENSE; third-party notices in THIRD_PARTY_NOTICES.md). The MEX file is
+    highsmex.<mexext>; callhighs.m is the only supported entry point, with highsoptset.m and
+    verHiGHSMEX.m. The interface for the irreducible infeasible subsystem is not included.
+  Built by: workflow build-highs-mex.yml, run 50543765965 (branch main, commit 7e9ed46),
+    scripts/build_highs_mex.m: C++20 (/std:c++20 with Visual C++), HiGHS built without HiPO, BLAS and
+    zlib. The macOS files are built for macOS 13.4 and later (-mmacosx-version-min=13.4).
+  Release assets: 4 ZIPs, below.
+
+Members of each ZIP, then checksums (SHA-256, bytes), from the downloaded release assets.
+
+  glpkmex-5.0-linux-x86_64.zip  <-  COPYING
+  glpkmex-5.0-linux-x86_64.zip  <-  glpk.m
+  glpkmex-5.0-linux-x86_64.zip  <-  glpkcc.mexa64
+
+  glpkmex-5.0-macos-arm64.zip  <-  COPYING
+  glpkmex-5.0-macos-arm64.zip  <-  glpk.m
+  glpkmex-5.0-macos-arm64.zip  <-  glpkcc.mexmaca64
+
+  glpkmex-5.0-macos-x86_64.zip  <-  COPYING
+  glpkmex-5.0-macos-x86_64.zip  <-  glpk.m
+  glpkmex-5.0-macos-x86_64.zip  <-  glpkcc.mexmaci64
+
+  glpkmex-5.0-windows-x86_64.zip  <-  COPYING
+  glpkmex-5.0-windows-x86_64.zip  <-  glpk.m
+  glpkmex-5.0-windows-x86_64.zip  <-  glpkcc.mexw64
+
+  7e1243a9e3bd22b89a6fd4007c6aefa0d89ad1cd4ca9e7016835c497bc3fc0c0    460581  glpkmex-5.0-linux-x86_64.zip
+  cacb0252e0978952c76062a41b8af6d49f9de0ed4f3c1b547a8c83ba12cf58e7    391082  glpkmex-5.0-macos-arm64.zip
+  6a978ebcc14f33bb04c5043619adcfa03c571971c202ef89967d84456632b847    442941  glpkmex-5.0-macos-x86_64.zip
+  61d221f5561b98c78ea7b6d9f33fcd9c99ca79b3b1d261c938e841e488860cde    304664  glpkmex-5.0-windows-x86_64.zip
+
+  scipmex-9.2.4-linux-x86_64.zip  <-  LICENSE
+  scipmex-9.2.4-linux-x86_64.zip  <-  LICENSE-SCIP.txt
+  scipmex-9.2.4-linux-x86_64.zip  <-  LICENSE-SoPlex.txt
+  scipmex-9.2.4-linux-x86_64.zip  <-  scip.m
+  scipmex-9.2.4-linux-x86_64.zip  <-  scip.mexa64
+  scipmex-9.2.4-linux-x86_64.zip  <-  scipvar.m
+
+  scipmex-9.2.4-macos-arm64.zip  <-  LICENSE
+  scipmex-9.2.4-macos-arm64.zip  <-  LICENSE-SCIP.txt
+  scipmex-9.2.4-macos-arm64.zip  <-  LICENSE-SoPlex.txt
+  scipmex-9.2.4-macos-arm64.zip  <-  scip.m
+  scipmex-9.2.4-macos-arm64.zip  <-  scip.mexmaca64
+  scipmex-9.2.4-macos-arm64.zip  <-  scipvar.m
+
+  scipmex-9.2.4-macos-x86_64.zip  <-  LICENSE
+  scipmex-9.2.4-macos-x86_64.zip  <-  LICENSE-SCIP.txt
+  scipmex-9.2.4-macos-x86_64.zip  <-  LICENSE-SoPlex.txt
+  scipmex-9.2.4-macos-x86_64.zip  <-  scip.m
+  scipmex-9.2.4-macos-x86_64.zip  <-  scip.mexmaci64
+  scipmex-9.2.4-macos-x86_64.zip  <-  scipvar.m
+
+  scipmex-9.2.4-windows-x86_64.zip  <-  LICENSE
+  scipmex-9.2.4-windows-x86_64.zip  <-  LICENSE-SCIP.txt
+  scipmex-9.2.4-windows-x86_64.zip  <-  LICENSE-SoPlex.txt
+  scipmex-9.2.4-windows-x86_64.zip  <-  scip.m
+  scipmex-9.2.4-windows-x86_64.zip  <-  scip.mexw64
+  scipmex-9.2.4-windows-x86_64.zip  <-  scipvar.m
+
+  2f1644d5296be15adc17694558cfdcb5359357765b76fc7ffab003d4dff647fa   4905063  scipmex-9.2.4-linux-x86_64.zip
+  8fab524c87c902db4bb2da7bf7a0853bb07efb1e5f1ce34439c9169874a86001   3312320  scipmex-9.2.4-macos-arm64.zip
+  ea28114b48426f9ffdfab83dbe49b367335660a783367c6e763bb2c672fb7c25   3777276  scipmex-9.2.4-macos-x86_64.zip
+  b7d5b611436ac3df2af2facf72d8133c3d73476d7292c4284802d9bf76532539   3477892  scipmex-9.2.4-windows-x86_64.zip
+
+  highsmex-1.15.1-linux-x86_64.zip  <-  LICENSE
+  highsmex-1.15.1-linux-x86_64.zip  <-  LICENSE-HiGHS.txt
+  highsmex-1.15.1-linux-x86_64.zip  <-  THIRD_PARTY_NOTICES.md
+  highsmex-1.15.1-linux-x86_64.zip  <-  callhighs.m
+  highsmex-1.15.1-linux-x86_64.zip  <-  highsmex.mexa64
+  highsmex-1.15.1-linux-x86_64.zip  <-  highsoptset.m
+  highsmex-1.15.1-linux-x86_64.zip  <-  verHiGHSMEX.m
+
+  highsmex-1.15.1-macos-arm64.zip  <-  LICENSE
+  highsmex-1.15.1-macos-arm64.zip  <-  LICENSE-HiGHS.txt
+  highsmex-1.15.1-macos-arm64.zip  <-  THIRD_PARTY_NOTICES.md
+  highsmex-1.15.1-macos-arm64.zip  <-  callhighs.m
+  highsmex-1.15.1-macos-arm64.zip  <-  highsmex.mexmaca64
+  highsmex-1.15.1-macos-arm64.zip  <-  highsoptset.m
+  highsmex-1.15.1-macos-arm64.zip  <-  verHiGHSMEX.m
+
+  highsmex-1.15.1-macos-x86_64.zip  <-  LICENSE
+  highsmex-1.15.1-macos-x86_64.zip  <-  LICENSE-HiGHS.txt
+  highsmex-1.15.1-macos-x86_64.zip  <-  THIRD_PARTY_NOTICES.md
+  highsmex-1.15.1-macos-x86_64.zip  <-  callhighs.m
+  highsmex-1.15.1-macos-x86_64.zip  <-  highsmex.mexmaci64
+  highsmex-1.15.1-macos-x86_64.zip  <-  highsoptset.m
+  highsmex-1.15.1-macos-x86_64.zip  <-  verHiGHSMEX.m
+
+  highsmex-1.15.1-windows-x86_64.zip  <-  LICENSE
+  highsmex-1.15.1-windows-x86_64.zip  <-  LICENSE-HiGHS.txt
+  highsmex-1.15.1-windows-x86_64.zip  <-  THIRD_PARTY_NOTICES.md
+  highsmex-1.15.1-windows-x86_64.zip  <-  callhighs.m
+  highsmex-1.15.1-windows-x86_64.zip  <-  highsmex.mexw64
+  highsmex-1.15.1-windows-x86_64.zip  <-  highsoptset.m
+  highsmex-1.15.1-windows-x86_64.zip  <-  verHiGHSMEX.m
+
+  971bcc35cd9536ba907372eca92525758d3425626889ebe2b98d1759c1879186   3163630  highsmex-1.15.1-linux-x86_64.zip
+  e7204566f76ce1d9a49a1f204376e34d092dc00db7172492259218c95ea202cd   1979527  highsmex-1.15.1-macos-arm64.zip
+  035bb8f1c7b857375b5a01ac41198ec449603d1fb882de65796fa4a9e1cdb480   2240833  highsmex-1.15.1-macos-x86_64.zip
+  8e6f1cf1e962964b94e3fb5fb8dda1b81725c90b13e29c7f2bb6ee0b721a5335   1988186  highsmex-1.15.1-windows-x86_64.zip
+
+libsbmlmex 5.22.0 (release libsbmlmex-5.22.0)
+
+MATLAB interface of libSBML 5.22.0 (TranslateSBML and OutputSBML) in the package +raven_sbml, called as
+raven_sbml.TranslateSBML and raven_sbml.OutputSBML. The sources are in this repository (third_party/libsbml,
+third_party/expat, third_party/zlib; scripts/vendor_libsbml.py). libSBML is built with the stable packages
+(comp, distrib, fbc, groups, layout, multi, qual, render, spatial and l3v2extendedmath), Expat and zlib, and
+linked statically; .bz2 files are not supported. Built by the workflow build-libsbml-mex.yml (run 50700732676)
+on the platforms above; every file is loaded from a clean folder, reads a model with the Flux Balance
+Constraints package and reports libSBML 5.22.0 before it is packed. The SHA-256 sums of the release assets
+equal those of the ZIPs of the run (compared on 21 December 2026). Each ZIP holds +raven_sbml/TranslateSBML and
++raven_sbml/OutputSBML (.mexa64, .mexmaca64, .mexmaci64 or .mexw64), the 11 helper functions in
++raven_sbml/private, the public forwarders getStructureFieldnames.m and getDefaultValues.m in +raven_sbml, LICENSE-libSBML.txt, COPYING-libSBML.txt, COPYING-Expat.txt, LICENSE-zlib.txt and VERSION.txt.
+
+  8b0a563f182ef4aec914a6be7b0d55ed1c392e7a990707970287217f64856579   8242000  libsbmlmex-5.22.0-linux-x86_64.zip
+  6d2fff15ffd327e0ece41a1a4bf240074c4d57c49979e439ba3685bc601c6f56   5564967  libsbmlmex-5.22.0-macos-arm64.zip
+  81faf418775c966ed3a0c3f49dd0c1f1622faf598a4977e1a0b4943bd25874dc   5765323  libsbmlmex-5.22.0-macos-x86_64.zip
+  34a223dac8d5f0571723c149af2f7293a5b0a886a2b235c3814f13d3b66f6188   4034257  libsbmlmex-5.22.0-windows-x86_64.zip
