@@ -156,7 +156,7 @@ compiles the solver on the platform it is meant for, so that the file extension
 (`mexa64`, `mexmaca64`, `mexmaci64`, `mexw64`) is the one of the MATLAB that loads it. It
 starts only by hand: **Actions** tab, **Build PolytopeSampler solver bundles**, **Run
 workflow**, with the inputs `raven_ref` (branch, tag or commit of CompMetEng/RAVEN with
-the sampler code that the tests run; default `feat/crhmc-polytope`), `version` (the `VERSION` file and the
+the sampler code that the tests run; default `develop`), `version` (the `VERSION` file and the
 asset names; must equal the version in RAVEN's `downloadPolytopeSolver`) and
 `matlab_release`.
 
@@ -173,12 +173,13 @@ file of this repository; publishing the ZIPs and the manifest stays a separate s
 The workflow `build-polytope-library.yml` (manual start only) compiles the C interface of the
 PolytopeSampler solver (`polytope_solver_c.h`, folder `polytope-solver`) into shared libraries that Python loads
 with `ctypes`, on Linux x86_64, macOS Apple silicon, macOS Intel and Windows x86_64. The input is
-`version` (default `f85505c-py1`).
-`scripts/build_polytope_library.py` compiles with g++ (Linux), Clang (macOS) or MSVC
-(Windows), tests every file, and packs the ZIPs `polytopesolver-<version>-<os>-<arch>.zip`
+`version` (default `v1`).
+The Linux files of both workflows are compiled by `scripts/build_polytopesampler_linux_manylinux.sh` in
+the manylinux container, which also checks the symbol versions that they need.
+`scripts/build_polytope_library.py` compiles with Clang (macOS) or MSVC (Windows), tests every file, and packs the ZIPs `polytopesolver-<version>-<os>-<arch>.zip`
 (serial, every platform) and `polytopesolver-openmp-<version>-linux-x86_64.zip`. A ZIP holds
 `libpolytopesolver{0,1,4}.<ext>` (AVX2 and FMA), `libpolytopesolver{0,1,4}SSE.<ext>`, `VERSION`, `LICENSE`,
-`COPYING-qd` and `README.txt`; the Apple silicon ZIP has the first set only, built with plain arrays,
+`COPYING-qd`, `COPYING-amd`, `COPYING-metis` and `README.txt`; the Apple silicon ZIP has the first set only, built with plain arrays,
 and on Intel macOS the files with the AVX2 names contain no AVX2 instructions. Each library exports
 `polytope_cpu_features` and `polytope_cpu_supports_avx2`, so Python needs no separate feature detection.
 

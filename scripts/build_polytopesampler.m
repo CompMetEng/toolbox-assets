@@ -1,7 +1,7 @@
-function result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
+function result = build_polytopesampler(sourceDir, outDir, version, openmpMode, prebuiltDir)
 % build_polytopesampler  Compile the PolytopeSampler mex solver on this platform and pack the bundle.
 %
-%   result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
+%   result = build_polytopesampler(sourceDir, outDir, version, openmpMode, prebuiltDir)
 %
 % Compiles the C++ solver in <sourceDir>/solver
 % with the mex compiler that MATLAB has selected, checks that every compiled
@@ -15,6 +15,9 @@ function result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
 % outDir      : output folder; it gets work/<serial|openmp>/ (mex files) and dist/ (ZIPs, bundles-<platform>.json)
 % version     : content of the VERSION file and part of the asset names, for example 'f85505c-2'
 % openmpMode  : 'auto' (default: build OpenMP where it is supported), 'on' (error if it cannot be built) or 'off'
+% prebuiltDir : optional (Linux x86_64 only); a folder with serial/ and openmp/ subfolders of compiled mex files
+%               and a file compiler.txt (written by build_polytopesampler_linux_manylinux.sh). Nothing is
+%               compiled then: the files are loaded, tested and packed like the files that this script builds.
 %
 % Platforms (computer('arch')): glnxa64 -> linux-x86_64, maca64 -> macos-arm64,
 % maci64 -> macos-x86_64, win64 -> windows-x86_64.
@@ -27,7 +30,9 @@ function result = build_polytopesampler(sourceDir, outDir, version, openmpMode)
 if nargin < 3 || isempty(version), version = 'f85505c-2'; end
 if nargin < 4 || isempty(openmpMode), openmpMode = 'auto'; end
 assert(ismember(openmpMode, {'auto', 'on', 'off'}), 'openmpMode must be auto, on or off');
-sourceDir = char(sourceDir); outDir = char(outDir); version = char(version);
+if nargin < 5, prebuiltDir = ''; end
+sourceDir = char(sourceDir); outDir = char(outDir); version = char(version); prebuiltDir = char(prebuiltDir);
+prebuilt = ~isempty(prebuiltDir);
 
 pkg = sourceDir;
 S = fullfile(sourceDir, 'solver');
@@ -51,22 +56,29 @@ switch arch
     otherwise
         error('unsupported platform %s', arch);
 end
-cc = mex.getCompilerConfigurations('C++', 'Selected');
-if isempty(cc)
-    error('no C++ compiler is selected for mex (mex -setup C++)');
-end
-sn = lower(cc.ShortName);
-if contains(sn, 'msvcpp')
-    family = 'msvc';
-elseif contains(sn, 'clang')
-    family = 'clang';
-elseif contains(sn, 'g++') || contains(sn, 'mingw')
+if prebuilt
+    assert(strcmp(plat, 'linux-x86_64'), 'prebuiltDir is for Linux x86_64 only');
     family = 'gnu';
+    compilerText = strtrim(fileread(fullfile(prebuiltDir, 'compiler.txt')));
+    fprintf('platform %s, mexext %s, prebuilt files in %s (%s)\n', plat, ext, prebuiltDir, compilerText);
 else
-    error('unsupported mex compiler %s (%s); the build knows g++, MinGW, Clang++ and MSVC', cc.ShortName, cc.Name);
+    cc = mex.getCompilerConfigurations('C++', 'Selected');
+    if isempty(cc)
+        error('no C++ compiler is selected for mex (mex -setup C++)');
+    end
+    sn = lower(cc.ShortName);
+    if contains(sn, 'msvcpp')
+        family = 'msvc';
+    elseif contains(sn, 'clang')
+        family = 'clang';
+    elseif contains(sn, 'g++') || contains(sn, 'mingw')
+        family = 'gnu';
+    else
+        error('unsupported mex compiler %s (%s); the build knows g++, MinGW, Clang++ and MSVC', cc.ShortName, cc.Name);
+    end
+    compilerText = sprintf('%s %s', cc.Name, cc.Version);
+    fprintf('platform %s, mexext %s, compiler %s (%s), ShortName %s\n', plat, ext, compilerText, cc.Location, cc.ShortName);
 end
-compilerText = sprintf('%s %s', cc.Name, cc.Version);
-fprintf('platform %s, mexext %s, compiler %s (%s), ShortName %s\n', plat, ext, compilerText, cc.Location, cc.ShortName);
 
 % OpenMP: only the Linux x86_64 bundle is defined by downloadPolytopeSolver, and only with g++
 canOmp = strcmp(plat, 'linux-x86_64') && strcmp(family, 'gnu');
@@ -78,6 +90,12 @@ switch openmpMode
         kinds = [{'serial'}, repmat({'openmp'}, 1, canOmp)];
     otherwise
         kinds = {'serial'};
+end
+if prebuilt
+    % only the kinds that the prebuilt folder holds
+    present = cellfun(@(k) isfolder(fullfile(prebuiltDir, k)), kinds);
+    assert(present(1) && (all(present) || ~strcmp(openmpMode, 'on')), 'the folder %s lacks the %s files', prebuiltDir, strjoin(kinds(~present), ' and '));
+    kinds = kinds(present);
 end
 
 % ---- flags (the Linux values are those of the bundles polytopesampler-f85505c-1)
@@ -114,10 +132,11 @@ for kind = kinds
     out = fullfile(workRoot, kind);
     if isfolder(out), rmdir(out, 's'); end
     mkdir(out);
+    if prebuilt, copyfile(fullfile(prebuiltDir, kind, ['*.' ext]), out); end
     names = {};
     flagText = optim;
     if omp, flagText = [flagText ' ' ompFlag]; end
-    if ~isArm
+    if ~isArm && ~prebuilt
         % the feature detection (cpuInfo) chooses between the AVX2 and the SSE file at run time
         run_mex(sprintf('mex -R2018a -silent -output "%s" "%s"', fullfile(out, 'cpuInfo'), fullfile(S, 'FeatureDetector', 'cpuInfo.cpp')));
     end
@@ -134,8 +153,10 @@ for kind = kinds
                         flags = [flags sprintf(' LDFLAGS="$LDFLAGS %s"', ompFlag)]; %#ok<AGROW>
                     end
             end
-            cmd = sprintf('mex -R2018a -silent -DSIMD_LEN=%d -I"%s" %s -output "%s" %s', k, S, flags, fullfile(out, name), srcList);
-            run_mex(cmd);
+            if ~prebuilt
+                cmd = sprintf('mex -R2018a -silent -DSIMD_LEN=%d -I"%s" %s -output "%s" %s', k, S, flags, fullfile(out, name), srcList);
+                run_mex(cmd);
+            end
             assert(isfile(fullfile(out, [name '.' ext])), 'the compiler produced no %s.%s', name, ext);
             names{end+1} = name; %#ok<AGROW>
         end
@@ -164,7 +185,7 @@ for kind = kinds
     write_text(fullfile(stage, 'VERSION'), [version newline]);
     copyfile(fullfile(pkg, 'LICENSE'), fullfile(stage, 'LICENSE'));
     copyfile(fullfile(Q, 'COPYING'), fullfile(stage, 'COPYING-qd'));
-    write_text(fullfile(stage, 'README.txt'), readme_text(kindText, platText, version, compilerText, flagText, variants));
+    write_text(fullfile(stage, 'README.txt'), readme_text(kindText, platText, version, compilerText, flagText, variants, prebuilt));
     members = [files, {'VERSION', 'LICENSE', 'COPYING-qd', 'README.txt'}];
     zipPath = fullfile(distDir, asset);
     if isfile(zipPath), delete(zipPath); end
@@ -244,7 +265,9 @@ for i = 1:numel(names)
 end
 end
 
-function txt = readme_text(kindText, platText, version, compilerText, flagText, variants)
+function txt = readme_text(kindText, platText, version, compilerText, flagText, variants, prebuilt)
+how = 'through the MATLAB mex interface';
+if prebuilt, how = 'with the compiler and linker flags of the MATLAB mex interface'; end
 vtext = strjoin({variants.text}, '; ');
 txt = sprintf(['PolytopeSampler solver, %s build for %s, version %s\n\n' ...
     'Compiled mex solver of the PolytopeSampler package (constrained Riemannian Hamiltonian\n' ...
@@ -254,6 +277,6 @@ txt = sprintf(['PolytopeSampler solver, %s build for %s, version %s\n\n' ...
     'The C++ source of these files is the upstream source in third_party/PolytopeSamplerMatlab\n' ...
     'of https://github.com/CompMetEng/toolbox-assets with the patch in polytope-solver there\n' ...
     '(the changes made for RAVEN); scripts/prepare_polytope_source.py assembles it.\n\n' ...
-    'Built with %s through the MATLAB mex interface, flags %s; SIMD variants: %s.\n'], ...
-    kindText, platText, version, compilerText, flagText, vtext);
+    'Built with %s %s, flags %s; SIMD variants: %s.\n'], ...
+    kindText, platText, version, compilerText, how, flagText, vtext);
 end
