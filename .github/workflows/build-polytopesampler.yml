@@ -15,11 +15,11 @@ on:
       raven_ref:
         description: Branch, tag or commit of CompMetEng/RAVEN with the sampler code that the tests run
         required: true
-        default: feat/crhmc-polytope
+        default: develop
       version:
         description: Content of the VERSION file and the part of the asset names after polytopesampler- (must equal what downloadPolytopeSolver expects)
         required: true
-        default: f85505c-2
+        default: v1
       matlab_release:
         description: MATLAB release used for the build and the tests (for example R2025b or latest)
         required: true
@@ -37,10 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-22.04 has g++ 11 and glibc 2.35: the same compiler generation as the
-          # bundles polytopesampler-f85505c-1, and libstdc++ symbols that every MATLAB
-          # release can load (a newer g++ gives files that need a newer libstdc++ than
-          # the one MATLAB ships; ubuntu-latest has g++ 15).
+          # The Linux files are compiled in a glibc 2.28 container (see the step "Build the Linux
+          # files in a glibc 2.28 container"); the runner (ubuntu-22.04, glibc 2.35) loads and tests them.
           - {plat: linux-x86_64,   os: ubuntu-22.04}
           # Apple silicon
           - {plat: macos-arm64,    os: macos-15}
@@ -87,12 +85,27 @@ jobs:
             Statistics_and_Machine_Learning_Toolbox
           cache: true
 
+      - name: Build the Linux files in a glibc 2.28 container
+        if: ${{ startsWith(matrix.plat, 'linux') }}
+        shell: bash
+        run: |
+          # Files built on the runner (glibc 2.35, libstdc++ of GCC 11) need glibc 2.29 and GLIBCXX_3.4.29,
+          # so they do not load on RHEL 8 or Ubuntu 20.04. The container links the C++ runtime statically.
+          # A later step loads, tests and packs the files.
+          # The MATLAB of the runner supplies headers and libraries.
+          MATLAB_ROOT=$(dirname "$(dirname "$(readlink -f "$(which matlab)")")")
+          docker run --rm -e WORK=/w -e MATLAB_ROOT=/matlab -e WANT_LIB=false \
+            -v "$GITHUB_WORKSPACE:/w" -v "$MATLAB_ROOT:/matlab:ro" \
+            quay.io/pypa/manylinux_2_28_x86_64 bash /w/assets/scripts/build_polytopesampler_linux_manylinux.sh
+          sudo chmod -R a+rwX "$GITHUB_WORKSPACE"
+          echo "PREBUILT_DIR=$GITHUB_WORKSPACE/out/prebuilt/mex" >> "$GITHUB_ENV"
+
       - name: Compiler information
         shell: bash
         run: |
           echo "toolbox-assets commit: $(git -C assets rev-parse HEAD)"; echo "RAVEN commit (tests): $(git -C raven rev-parse HEAD)"
           case "$PLAT" in
-            linux-*)   g++ --version | sed -n 1p; ldd --version | sed -n 1p ;;
+            linux-*)   cat "$PREBUILT_DIR/compiler.txt"; ldd --version | sed -n 1p ;;
             macos-*)   clang++ --version | sed -n 1p; xcodebuild -version | sed -n 1p; sysctl -n machdep.cpu.brand_string ;;
             windows-*) echo "MSVC and MinGW are reported by MATLAB in the next step" ;;
           esac
@@ -100,30 +113,11 @@ jobs:
       - name: Build the solver and pack the bundles
         uses: matlab-actions/run-command@v3
         with:
+          # on Linux the files come from the container; the script loads, tests and packs them
           command: |
-            disp(mex.getCompilerConfigurations('C++', 'Installed'));
+            if isempty(getenv('PREBUILT_DIR')), disp(mex.getCompilerConfigurations('C++', 'Installed')); end
             addpath(fullfile(pwd, 'assets', 'scripts'));
-            build_polytopesampler(fullfile(pwd, 'source'), fullfile(pwd, 'out'), getenv('BUNDLE_VERSION'), 'auto');
-
-      - name: Let the RAVEN checkout know the Intel macOS bundle
-        if: ${{ matrix.plat == 'macos-x86_64' }}
-        shell: bash
-        run: |
-          # downloadPolytopeSolver of RAVEN has no platform for Intel macOS yet (it returns an empty
-          # platform for maci64); this changes the runner's copy of the checkout, nothing is committed
-          python - <<'PY'
-          import re, sys
-          p = 'raven/src/installation/downloadPolytopeSolver.m'
-          s = open(p).read()
-          if 'macos-x86_64' in s:
-              print('RAVEN already knows macos-x86_64')
-              sys.exit(0)
-          new, n = re.subn(r"(case 'maci64'\s*\n\s*)plat = '';(\s*\n\s*)description = [^\n]*", r"\1plat = 'macos-x86_64';\2description = arch;", s)
-          if n != 1:
-              sys.exit('the maci64 case of downloadPolytopeSolver was not found; the tests cannot use the Intel bundle')
-          open(p, 'w').write(new)
-          print('patched', p)
-          PY
+            build_polytopesampler(fullfile(pwd, 'source'), fullfile(pwd, 'out'), getenv('BUNDLE_VERSION'), 'auto', getenv('PREBUILT_DIR'));
 
       - name: Test the RAVEN sampler against the new bundles
         uses: matlab-actions/run-command@v3
